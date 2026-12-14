@@ -60,7 +60,7 @@ object Protocol {
         data class Calib(val row: CalibRow) : Event
         data class CalibValid(val valid: Boolean) : Event
         data class Route(val info: RouteInfo) : Event
-        data class Tuning(val tuning: Tuning) : Event
+        data class TuningEvent(val tuning: Tuning) : Event
         data class Ok(val message: String) : Event
         data class Err(val message: String) : Event
         data class Unknown(val line: String) : Event
@@ -247,6 +247,6 @@ object Protocol {
             }
         }
 
-        return Event.Tuning(Tuning(kp, ki, kd, basePwm))
+        return Event.TuningEvent(Tuning(kp, ki, kd, basePwm))
     }
 }

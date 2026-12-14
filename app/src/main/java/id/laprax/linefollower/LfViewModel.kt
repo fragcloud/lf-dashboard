@@ -173,7 +173,7 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(route = event.info.turns, side = event.info.side)
             }
 
-            is Protocol.Event.Tuning -> _state.update { it.copy(tuning = event.tuning) }
+            is Protocol.Event.TuningEvent -> _state.update { it.copy(tuning = event.tuning) }
 
             is Protocol.Event.Ok -> note("OK ${event.message}".trim())
 
