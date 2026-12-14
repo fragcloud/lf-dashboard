@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      # Platform 35 belum tentu terpasang di image runner. Kalau sdkmanager
+      # tersedia, pasang eksplisit; kalau tidak, biarkan AGP mengunduh sendiri.
+      - name: Siapkan Android SDK
+        run: |
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses > /dev/null 2>&1 || true
+            sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          else
+            echo "sdkmanager tidak ada di PATH, andalkan auto-download AGP"
+          fi
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Unggah APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-dashboard-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Unggah laporan kalau gagal
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            build/reports/**
+            app/build/reports/**
+          if-no-files-found: ignore
+          retention-days: 7
