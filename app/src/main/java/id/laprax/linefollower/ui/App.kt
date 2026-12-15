@@ -1,36 +1,53 @@
 package id.laprax.linefollower.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,50 +58,104 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.laprax.linefollower.LfViewModel
 import id.laprax.linefollower.ble.LfBle
 import id.laprax.linefollower.ble.Protocol
 import id.laprax.linefollower.ble.Protocol.Turn
+import java.util.Locale
+import kotlin.math.abs
 
-private val GREEN = Color(0xFF6FBF73)
-private val RED = Color(0xFFE06C5A)
+private val GREEN = Color(0xFF3FB950)
+private val RED = Color(0xFFF06458)
 private val AMBER = Color(0xFFE9B44C)
+private val TEAL = Color(0xFF6FB3A0)
+
+private enum class TabKind { CONNECT, CALIB, ROUTE, RUN, TUNE }
 
 @Composable
 fun LfApp(vm: LfViewModel, onNeedPermission: () -> Unit) {
     val state by vm.state.collectAsState()
     var tab by remember { mutableIntStateOf(0) }
 
-    val tabs = listOf("Hubung", "Kalibrasi", "Route", "Jalan", "Tuning")
+    val tabs = listOf(
+        "Hubung" to TabKind.CONNECT,
+        "Kalibrasi" to TabKind.CALIB,
+        "Route" to TabKind.ROUTE,
+        "Jalan" to TabKind.RUN,
+        "Tuning" to TabKind.TUNE,
+    )
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Header(state)
-
-        ScrollableTabRow(
-            selectedTabIndex = tab,
-            edgePadding = 8.dp,
-            containerColor = MaterialTheme.colorScheme.background,
-        ) {
-            tabs.forEachIndexed { index, title ->
-                Tab(
-                    selected = index == tab,
-                    onClick = { tab = index },
-                    text = { Text(title, fontSize = 14.sp) },
-                )
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = { Header(state) },
+        bottomBar = {
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp,
+                ) {
+                    tabs.forEachIndexed { index, (title, kind) ->
+                        val selected = index == tab
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { tab = index },
+                            icon = {
+                                NavTabIcon(
+                                    kind = kind,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = title,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                        )
+                    }
+                }
             }
-        }
-
-        Box(Modifier.weight(1f)) {
+        },
+    ) { innerPadding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
             when (tab) {
                 0 -> ConnectTab(state, vm, onNeedPermission)
                 1 -> CalibTab(state, vm)
@@ -105,38 +176,56 @@ private fun Header(state: LfViewModel.UiState) {
         is LfBle.State.Connecting -> "Menyambung ${c.name}" to AMBER
         LfBle.State.Scanning -> "Mencari..." to AMBER
         is LfBle.State.Failed -> c.reason to RED
-        LfBle.State.Idle -> "Belum terhubung" to MaterialTheme.colorScheme.onSurfaceVariant
+        LfBle.State.Idle -> "Terputus" to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "LF Dashboard",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                state.firmware?.let { "firmware $it" } ?: "line follower",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "LF Dashboard",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    state.firmware?.let { "Firmware v$it" } ?: "Line Follower BLE",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .background(color, RoundedCornerShape(4.dp))
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(label, fontSize = 12.sp, color = color, textAlign = TextAlign.End)
+            Surface(
+                color = color.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .background(color, CircleShape)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -148,78 +237,215 @@ private fun ConnectTab(
     vm: LfViewModel,
     onNeedPermission: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    val isScanning = state.connection is LfBle.State.Scanning
+    val connectingName = (state.connection as? LfBle.State.Connecting)?.name
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
         if (state.connected) {
             val name = (state.connection as? LfBle.State.Connected)?.name ?: "LF"
             Card(
                 Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = MaterialTheme.colorScheme.surface,
                 ),
+                border = BorderStroke(1.dp, GREEN.copy(alpha = 0.45f)),
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(GREEN, CircleShape)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        state.firmware?.let { fw ->
+                            PillBadge("v$fw", TEAL)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        "Terhubung. Route, kalibrasi, dan kontrol aktif.",
-                        fontSize = 13.sp,
+                        "Terhubung via BLE. Kalibrasi, route, dan kontrol robot siap digunakan.",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedButton(
+                        onClick = { vm.disconnect() },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, RED.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+                    ) {
+                        Text("Putuskan Koneksi")
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = { vm.disconnect() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Putuskan")
-            }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (state.connection is LfBle.State.Failed) {
+            Banner("Koneksi gagal: ${(state.connection as LfBle.State.Failed).reason}", RED)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             Button(
                 onClick = {
-                    if (!vm.hasPermissions()) onNeedPermission() else vm.scan()
+                    if (isScanning) {
+                        vm.stopScan()
+                    } else if (!vm.hasPermissions()) {
+                        onNeedPermission()
+                    } else {
+                        vm.scan()
+                    }
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = if (isScanning) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
             ) {
-                Text(if (state.connection is LfBle.State.Scanning) "Mencari..." else "Cari robot")
-            }
-            if (state.connection is LfBle.State.Scanning) {
-                Spacer(Modifier.width(12.dp))
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                if (isScanning) {
+                    CircularProgressIndicator(
+                        Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = AMBER,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("Mencari Robot... (Ketuk untuk berhenti)")
+                } else {
+                    Text("Cari Robot", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
-        if (state.devices.isEmpty()) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                "Belum ada robot ditemukan.\nNyalakan robot, lalu tekan Cari robot.",
-                fontSize = 13.sp,
+                "PERANGKAT TERDETEKSI",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
             )
+            if (state.devices.isNotEmpty()) {
+                Text(
+                    "${state.devices.size} ditemukan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        if (state.devices.isEmpty()) {
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BluetoothRadarIcon(
+                        color = if (isScanning) AMBER else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (isScanning) "Memindai perangkat LF-*..." else "Belum ada robot ditemukan",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Pastikan robot menyala dan Bluetooth aktif, lalu tekan Cari Robot.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(state.devices, key = { _, d -> d.address }) { _, device ->
+                    val isThisConnecting = connectingName == device.name
                     Card(
                         Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = MaterialTheme.colorScheme.surface,
                         ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
                         Row(
-                            Modifier.padding(12.dp),
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            RssiBars(
+                                rssi = device.rssi,
+                                modifier = Modifier.size(width = 20.dp, height = 16.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(device.name, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "${device.rssi} dBm",
-                                    fontSize = 12.sp,
+                                    device.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${device.address}  •  ${device.rssi} dBm",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            FilledTonalButton(onClick = { vm.connect(device.address) }) {
-                                Text("Sambung")
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = { vm.connect(device.address) },
+                                enabled = connectingName == null,
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                if (isThisConnecting) {
+                                    CircularProgressIndicator(
+                                        Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text("Sambung")
+                                }
                             }
                         }
                     }
@@ -237,83 +463,164 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Langkah", fontWeight = FontWeight.SemiBold)
-        Text(
-            "1. Taruh sensor di atas kertas putih, tekan Simpan PUTIH.\n" +
-                "2. Taruh di atas garis hitam, tekan Simpan HITAM.\n" +
-                "3. Tekan Simpan ke robot.",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        SensorBars(state.frame, height = 110.dp)
-
-        Spacer(Modifier.height(16.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.markWhite() }, modifier = Modifier.weight(1f)) {
-                Text("Simpan PUTIH", fontSize = 12.sp)
-            }
-            Button(onClick = { vm.markBlack() }, modifier = Modifier.weight(1f)) {
-                Text("Simpan HITAM", fontSize = 12.sp)
+        // Panduan langkah ringkas
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Langkah Kalibrasi", style = MaterialTheme.typography.titleSmall)
+                StepRow("1", "Taruh sensor di atas kertas putih, tekan Simpan PUTIH.")
+                StepRow("2", "Taruh sensor di atas garis hitam, tekan Simpan HITAM.")
+                StepRow("3", "Pastikan status valid, lalu tekan Simpan ke Robot.")
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        // Sensor Live Card
+        SensorLiveCard(frame = state.frame, height = 116.dp)
+
+        // Tombol aksi kalibrasi
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(
+                onClick = { vm.markWhite() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(Color(0xFFF0F4F8), CircleShape)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Simpan PUTIH", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            FilledTonalButton(
+                onClick = { vm.markBlack() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color(0xFF0A0D12),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(Color(0xFF1F2630), CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Simpan HITAM", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
 
         Button(
             onClick = { vm.saveCalib() },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
             enabled = state.calibValid == true,
+            shape = MaterialTheme.shapes.medium,
         ) {
-            Text("Simpan ke robot")
+            Text("Simpan ke Robot", fontWeight = FontWeight.SemiBold)
         }
 
-        Spacer(Modifier.height(8.dp))
-
-        OutlinedButton(onClick = { vm.requestCalib() }, modifier = Modifier.fillMaxWidth()) {
-            Text("Baca kalibrasi dari robot")
+        OutlinedButton(
+            onClick = { vm.requestCalib() },
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            Text("Baca Kalibrasi dari Robot")
         }
-
-        Spacer(Modifier.height(16.dp))
 
         when (state.calibValid) {
-            true -> Banner("Kalibrasi valid", GREEN)
-            false -> Banner("Belum valid — span terlalu kecil di salah satu kanal", RED)
-            null -> Banner("Kalibrasi belum dibaca", MaterialTheme.colorScheme.onSurfaceVariant)
+            true -> Banner("Kalibrasi valid — siap disimpan atau dijalankan", GREEN)
+            false -> Banner("Belum valid — span terlalu kecil (< 250) di salah satu kanal", RED)
+            null -> Banner("Kalibrasi belum dibaca dari robot", MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         if (state.calib.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.padding(12.dp)) {
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Detail Kanal Sensor", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        Cell("CH", 1f, true)
+                        Cell("CH", 0.7f, true)
                         Cell("MIN", 1f, true)
                         Cell("MAX", 1f, true)
-                        Cell("SPAN", 1f, true)
+                        Cell("SPAN", 1.2f, true)
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    HorizontalDivider(
+                        Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
                     state.calib.toSortedMap().forEach { (ch, row) ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Cell(ch.toString(), 1f, false)
+                        val ok = row.span >= 250
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Cell("S$ch", 0.7f, false, MaterialTheme.colorScheme.onSurfaceVariant)
                             Cell(row.min.toString(), 1f, false)
                             Cell(row.max.toString(), 1f, false)
                             Cell(
                                 row.span.toString(),
-                                1f,
+                                1.2f,
                                 false,
-                                if (row.span >= 250) GREEN else RED,
+                                if (ok) GREEN else RED,
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StepRow(num: String, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                num,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -325,110 +632,315 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Sisi start", modifier = Modifier.weight(1f), fontSize = 14.sp)
-            OutlinedButton(
-                onClick = { vm.setSide(if (state.side == 'R') 'L' else 'R') },
-            ) {
-                Text(if (state.side == 'R') "KANAN" else "KIRI")
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        Text("Tambah persimpangan", fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-
-        // Susunan silang: atas lurus, tengah kiri/kanan, bawah finish.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TurnButton("↑", "Lurus", { vm.addTurn(Turn.STRAIGHT) })
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
+        // Sisi start segmented selector
+        Card(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            TurnButton("←", "Kiri", { vm.addTurn(Turn.LEFT) })
-            TurnButton("→", "Kanan", { vm.addTurn(Turn.RIGHT) })
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TurnButton("↓", "Finish", { vm.addTurn(Turn.FINISH) })
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        Text("Urutan (${state.route.size})", fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-
-        if (state.route.isEmpty()) {
-            Text(
-                "Belum ada langkah.",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            state.route.forEachIndexed { index, turn ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sisi Start", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "${index + 1}.",
-                        modifier = Modifier.width(28.dp),
-                        fontSize = 13.sp,
+                        "Arah awal robot di lintasan",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        "${symbol(turn)}  ${label(turn)}",
-                        modifier = Modifier.weight(1f),
-                        fontSize = 15.sp,
-                    )
-                    MiniButton("↑") { vm.moveTurn(index, -1) }
-                    MiniButton("↓") { vm.moveTurn(index, 1) }
-                    MiniButton("✕") { vm.removeTurn(index) }
+                }
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SideSegment("KIRI", selected = state.side == 'L') {
+                        if (state.side != 'L') vm.setSide('L')
+                    }
+                    SideSegment("KANAN", selected = state.side == 'R') {
+                        if (state.side != 'R') vm.setSide('R')
+                    }
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        Button(onClick = { vm.sendRoute() }, modifier = Modifier.fillMaxWidth()) {
-            Text("Kirim + simpan ke robot")
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.requestRoute() }, modifier = Modifier.weight(1f)) {
-                Text("Muat dari robot", fontSize = 12.sp)
+        // D-Pad tambah persimpangan
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "Tambah Persimpangan",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                TurnButton("↑", "Lurus", MaterialTheme.colorScheme.primary) {
+                    vm.addTurn(Turn.STRAIGHT)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TurnButton("←", "Kiri", MaterialTheme.colorScheme.primary) {
+                        vm.addTurn(Turn.LEFT)
+                    }
+                    TurnButton("→", "Kanan", MaterialTheme.colorScheme.primary) {
+                        vm.addTurn(Turn.RIGHT)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                TurnButton("↓", "Finish", GREEN) {
+                    vm.addTurn(Turn.FINISH)
+                }
             }
-            OutlinedButton(onClick = { vm.clearRoute() }, modifier = Modifier.weight(1f)) {
-                Text("Kosongkan", fontSize = 12.sp)
+        }
+
+        // Urutan route
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Urutan Langkah",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillBadge("${state.route.size} langkah", AMBER)
+                }
+
+                if (state.route.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(state.route) { idx, turn ->
+                            Surface(
+                                color = turnColor(turn).copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, turnColor(turn).copy(alpha = 0.35f)),
+                            ) {
+                                Text(
+                                    "${idx + 1}:${symbol(turn)}",
+                                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = turnColor(turn),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                if (state.route.isEmpty()) {
+                    Text(
+                        "Belum ada langkah. Gunakan tombol arah di atas atau muat dari robot.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        state.route.forEachIndexed { index, turn ->
+                            val tint = turnColor(turn)
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "${index + 1}",
+                                        modifier = Modifier.width(24.dp),
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Box(
+                                        Modifier
+                                            .size(26.dp)
+                                            .background(tint.copy(alpha = 0.16f), RoundedCornerShape(6.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            symbol(turn),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tint,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        label(turn),
+                                        modifier = Modifier.weight(1f),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    MiniButton("↑", enabled = index > 0) {
+                                        vm.moveTurn(index, -1)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    MiniButton("↓", enabled = index < state.route.lastIndex) {
+                                        vm.moveTurn(index, 1)
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    MiniButton("✕", tint = RED) {
+                                        vm.removeTurn(index)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tombol kirim, muat, kosongkan
+        Button(
+            onClick = { vm.sendRoute() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text("Kirim + Simpan ke Robot", fontWeight = FontWeight.SemiBold)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { vm.requestRoute() },
+                modifier = Modifier.weight(1f),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Text("Muat dari Robot", fontSize = 13.sp)
+            }
+            OutlinedButton(
+                onClick = { vm.clearRoute() },
+                modifier = Modifier.weight(1f),
+                enabled = state.route.isNotEmpty(),
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(
+                    1.dp,
+                    if (state.route.isNotEmpty()) RED.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+            ) {
+                Text("Kosongkan", fontSize = 13.sp)
             }
         }
     }
 }
 
 @Composable
-private fun TurnButton(symbol: String, label: String, onClick: () -> Unit) {
+private fun SideSegment(text: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        label = "sideBg",
+    )
+    val fg by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "sideFg",
+    )
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+        )
+    }
+}
+
+@Composable
+private fun TurnButton(symbol: String, label: String, accent: Color, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Button(onClick = onClick, modifier = Modifier.size(64.dp)) {
-            Text(symbol, fontSize = 24.sp)
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = Modifier.size(64.dp),
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(0.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = accent.copy(alpha = 0.16f),
+                contentColor = accent,
+            ),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
+        ) {
+            Text(symbol, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
-private fun MiniButton(text: String, onClick: () -> Unit) {
+private fun MiniButton(
+    text: String,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.size(width = 40.dp, height = 34.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        enabled = enabled,
+        modifier = Modifier.size(width = 34.dp, height = 30.dp),
+        shape = RoundedCornerShape(6.dp),
+        contentPadding = PaddingValues(0.dp),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = tint),
     ) {
         Text(text, fontSize = 12.sp)
     }
+}
+
+private fun turnColor(turn: Turn) = when (turn) {
+    Turn.STRAIGHT -> AMBER
+    Turn.LEFT -> TEAL
+    Turn.RIGHT -> Color(0xFF7AA2F7)
+    Turn.FINISH -> GREEN
 }
 
 private fun symbol(turn: Turn) = when (turn) {
@@ -451,60 +963,215 @@ private fun label(turn: Turn) = when (turn) {
 private fun RunTab(state: LfViewModel.UiState, vm: LfViewModel) {
     val status = state.status
     val running = status?.state == "RUN" || status?.state == "TURN"
+    val btnColor by animateColorAsState(
+        when {
+            !state.connected -> MaterialTheme.colorScheme.surfaceVariant
+            running -> RED
+            else -> GREEN
+        },
+        label = "startStopColor",
+    )
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Button(
             onClick = { vm.startStop() },
-            modifier = Modifier.fillMaxWidth().height(72.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp),
             enabled = state.connected,
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = btnColor,
+                contentColor = Color(0xFF0D1117),
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
         ) {
-            Text(if (running) "STOP" else "START", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            PlayStopIcon(running = running, color = if (state.connected) Color(0xFF0D1117) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                when {
+                    !state.connected -> "HUBUNGKAN ROBOT"
+                    running -> "STOP"
+                    else -> "START"
+                },
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+            )
         }
 
-        Spacer(Modifier.height(16.dp))
+        if (status?.lost == true) {
+            Banner("Garis hilang — robot keluar lintasan", RED)
+        } else if (status != null && !status.calibOk) {
+            Banner("Kalibrasi belum valid — lakukan kalibrasi terlebih dahulu", AMBER)
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("State", status?.state ?: "-", Modifier.weight(1f))
-            Stat("Junction", status?.let { "${it.junction}/${it.total}" } ?: "-", Modifier.weight(1f))
+            val stateColor = when (status?.state) {
+                "RUN", "TURN" -> GREEN
+                "IDLE", "READY" -> AMBER
+                "ERR", "FAULT" -> RED
+                else -> MaterialTheme.colorScheme.onSurface
+            }
+            Stat("State", status?.state ?: "-", Modifier.weight(1f), valueColor = stateColor)
+            Stat(
+                "Junction",
+                status?.let { "${it.junction}/${it.total}" } ?: "-",
+                Modifier.weight(1f),
+            )
             Stat("Sisi", status?.side?.toString() ?: "-", Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        SensorBars(state.frame, height = 110.dp)
-
-        Spacer(Modifier.height(12.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat("Hitam", status?.black?.toString() ?: "-", Modifier.weight(1f))
-            Stat("PWM L", status?.pwmL?.toString() ?: "-", Modifier.weight(1f))
-            Stat("PWM R", status?.pwmR?.toString() ?: "-", Modifier.weight(1f))
+        if (status != null && status.total > 0) {
+            val progress = (status.junction.toFloat() / status.total.toFloat()).coerceIn(0f, 1f)
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = GREEN,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
         }
 
-        Spacer(Modifier.height(8.dp))
+        SensorLiveCard(frame = state.frame, height = 110.dp)
 
-        if (status?.lost == true) {
-            Banner("Garis hilang", RED)
-        } else if (status != null && status.calibOk.not()) {
-            Banner("Kalibrasi belum valid", AMBER)
+        // Motor PWM & Hitam
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Motor PWM & Deteksi",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillBadge(
+                        "Hitam: ${status?.black ?: 0}",
+                        if ((status?.black ?: 0) > 0) AMBER else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PwmGauge("PWM Kiri", status?.pwmL ?: 0, Modifier.weight(1f))
+                    PwmGauge("PWM Kanan", status?.pwmR ?: 0, Modifier.weight(1f))
+                }
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
+        // Terminal Log Card
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF090C10)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "LOG KOMUNIKASI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${state.log.size}",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                if (state.log.isEmpty()) {
+                    Text(
+                        "Belum ada log.",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        state.log.takeLast(12).forEach { line ->
+                            val lineColor = when {
+                                line.startsWith("OK") -> GREEN
+                                line.startsWith("Ditolak") || line.contains("gagal", ignoreCase = true) -> RED
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Text(
+                                "> $line",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = lineColor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
-        Text("Log", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        Spacer(Modifier.height(4.dp))
-        Column {
-            state.log.takeLast(12).forEach { line ->
+@Composable
+private fun PwmGauge(label: String, pwm: Int, modifier: Modifier = Modifier) {
+    val fraction by animateFloatAsState(
+        targetValue = (abs(pwm).coerceIn(0, 1000) / 1000f),
+        animationSpec = tween(durationMillis = 120),
+        label = "pwmGauge",
+    )
+    val isReverse = pwm < 0
+    val barColor = if (isReverse) RED else TEAL
+
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Column(Modifier.padding(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    line,
+                    label,
                     fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    pwm.toString(),
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isReverse) RED else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .background(barColor, RoundedCornerShape(999.dp))
                 )
             }
         }
@@ -524,31 +1191,52 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SliderRow("Kp", kp, 0f..400f) { kp = it }
-        SliderRow("Ki", ki, 0f..50f) { ki = it }
-        SliderRow("Kd", kd, 0f..5f) { kd = it }
-        SliderRow("Base PWM", base, 120f..900f) { base = it }
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Parameter PID", style = MaterialTheme.typography.titleSmall)
+                SliderRow("Kp", kp, 0f..400f, step = 5f) { kp = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SliderRow("Ki", ki, 0f..50f, step = 0.5f) { ki = it }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SliderRow("Kd", kd, 0f..5f, step = 0.05f) { kd = it }
+            }
+        }
 
-        Spacer(Modifier.height(8.dp))
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Kecepatan Dasar", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(6.dp))
+                SliderRow("Base PWM", base, 120f..900f, step = 10f) { base = it }
+            }
+        }
 
         Button(
             onClick = { vm.applyTuning(kp, ki, kd); vm.applyBase(base.toInt()) },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
             enabled = state.connected,
+            shape = MaterialTheme.shapes.medium,
         ) {
-            Text("Kirim ke robot")
+            Text("Kirim ke Robot", fontWeight = FontWeight.SemiBold)
         }
 
-        Spacer(Modifier.height(20.dp))
-
-        Text("Catatan", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        Text(
-            "Nilai ini tidak disimpan ke NVS. Setelah robot restart, tuning\n" +
-                "kembali ke nilai di config.h.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Banner(
+            "Nilai ini tidak disimpan ke NVS. Setelah robot restart, tuning kembali ke nilai di config.h.",
+            MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -558,78 +1246,209 @@ private fun SliderRow(
     name: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    step: Float,
     onChange: (Float) -> Unit,
 ) {
-    Column(Modifier.padding(bottom = 8.dp)) {
-        Row {
-            Text(name, modifier = Modifier.weight(1f), fontSize = 14.sp)
+    val formatted = if (range.endInclusive > 50f) {
+        value.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.3f", value)
+    }
+
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                if (range.endInclusive > 50f) value.toInt().toString()
-                else String.format(java.util.Locale.US, "%.3f", value),
+                name,
+                modifier = Modifier.weight(1f),
                 fontSize = 14.sp,
-                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
             )
+            MiniButton("−", enabled = value > range.start) {
+                onChange((value - step).coerceIn(range.start, range.endInclusive))
+            }
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(6.dp),
+            ) {
+                Text(
+                    formatted,
+                    modifier = Modifier
+                        .width(68.dp)
+                        .padding(vertical = 4.dp),
+                    textAlign = TextAlign.Center,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            MiniButton("+", enabled = value < range.endInclusive) {
+                onChange((value + step).coerceIn(range.start, range.endInclusive))
+            }
         }
-        Slider(value = value, onValueChange = onChange, valueRange = range)
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+        )
     }
 }
 
 // -------------------------------------------------------------------- parts
 
 @Composable
-private fun SensorBars(frame: Protocol.SensorFrame?, height: androidx.compose.ui.unit.Dp) {
+private fun SensorLiveCard(frame: Protocol.SensorFrame?, height: Dp) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Sensor Garis",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                if (frame != null) {
+                    val posText = String.format(Locale.US, "%.2f", frame.position)
+                    PillBadge("pos $posText", if (frame.lost) RED else TEAL)
+                    Spacer(Modifier.width(6.dp))
+                    PillBadge("blk ${frame.black}", AMBER)
+                } else {
+                    PillBadge("Menunggu data", MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            SensorBars(frame, height = height)
+        }
+    }
+}
+
+@Composable
+private fun SensorBars(frame: Protocol.SensorFrame?, height: Dp) {
     val values = frame?.values ?: List(8) { 0 }
 
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
-            .height(height),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .height(height)
     ) {
-        values.forEach { value ->
-            val fraction = (value.coerceIn(0, 1000) / 1000f).coerceIn(0.02f, 1f)
-            val onLine = value >= 600
+        // Garis referensi threshold 600
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(bottom = 26.dp)
+        ) {
+            val y = size.height * (1f - 0.6f)
+            drawLine(
+                color = Color(0xFF3A444E),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+            )
+        }
 
-            Column(
-                Modifier.weight(1f).fillMaxHeight(),
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                Box(
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            values.forEachIndexed { idx, value ->
+                val targetFraction = (value.coerceIn(0, 1000) / 1000f).coerceIn(0.03f, 1f)
+                val fraction by animateFloatAsState(
+                    targetValue = targetFraction,
+                    animationSpec = tween(durationMillis = 90),
+                    label = "sensorBar$idx",
+                )
+                val onLine = value >= 600
+
+                Column(
                     Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(fraction)
-                        .background(
-                            if (onLine) AMBER else MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp),
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(fraction)
+                                .background(
+                                    if (onLine) AMBER else MaterialTheme.colorScheme.surfaceVariant,
+                                    RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
+                                )
                         )
-                )
-                Text(
-                    value.toString(),
-                    fontSize = 9.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 1,
-                )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        value.toString(),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (onLine) AMBER else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    Text(
+                        "S${idx + 1}",
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
+private fun Stat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+) {
     Surface(
         modifier,
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                label,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
             Text(
                 value,
                 fontSize = 16.sp,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -639,13 +1458,31 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
 private fun Banner(text: String, color: Color) {
     Surface(
         Modifier.fillMaxWidth(),
-        color = color.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(8.dp),
+        color = color.copy(alpha = 0.12f),
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
     ) {
         Text(
             text,
-            Modifier.padding(10.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             fontSize = 12.sp,
+            color = color,
+        )
+    }
+}
+
+@Composable
+private fun PillBadge(text: String, color: Color) {
+    Surface(
+        color = color.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(999.dp),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
             color = color,
         )
     }
@@ -659,6 +1496,140 @@ private fun RowScope.Cell(text: String, weight: Float, header: Boolean, color: C
         fontSize = 12.sp,
         fontFamily = FontFamily.Monospace,
         fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
-        color = color ?: MaterialTheme.colorScheme.onSurface,
+        color = color ?: if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
     )
+}
+
+// ------------------------------------------------------------ custom icons
+
+@Composable
+private fun NavTabIcon(kind: TabKind, color: Color) {
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        when (kind) {
+            TabKind.CONNECT -> {
+                val p = Path().apply {
+                    moveTo(w * 0.5f, h * 0.12f)
+                    lineTo(w * 0.5f, h * 0.88f)
+                    lineTo(w * 0.78f, h * 0.65f)
+                    lineTo(w * 0.25f, h * 0.32f)
+                    moveTo(w * 0.5f, h * 0.12f)
+                    lineTo(w * 0.78f, h * 0.35f)
+                    lineTo(w * 0.25f, h * 0.68f)
+                }
+                drawPath(p, color = color, style = stroke)
+            }
+            TabKind.CALIB -> {
+                // Bar sensor 3 batang
+                drawRoundRect(color, Offset(w * 0.14f, h * 0.48f), Size(w * 0.18f, h * 0.38f), CornerRadius(2.dp.toPx()))
+                drawRoundRect(color, Offset(w * 0.41f, h * 0.2f), Size(w * 0.18f, h * 0.66f), CornerRadius(2.dp.toPx()))
+                drawRoundRect(color, Offset(w * 0.68f, h * 0.36f), Size(w * 0.18f, h * 0.50f), CornerRadius(2.dp.toPx()))
+            }
+            TabKind.ROUTE -> {
+                // Jalur belok sederhana
+                val p = Path().apply {
+                    moveTo(w * 0.25f, h * 0.82f)
+                    lineTo(w * 0.25f, h * 0.45f)
+                    lineTo(w * 0.72f, h * 0.45f)
+                    lineTo(w * 0.72f, h * 0.2f)
+                }
+                drawPath(p, color = color, style = stroke)
+                drawCircle(color, radius = 2.2.dp.toPx(), center = Offset(w * 0.25f, h * 0.82f))
+                drawCircle(color, radius = 2.2.dp.toPx(), center = Offset(w * 0.72f, h * 0.2f))
+            }
+            TabKind.RUN -> {
+                val p = Path().apply {
+                    moveTo(w * 0.28f, h * 0.18f)
+                    lineTo(w * 0.82f, h * 0.5f)
+                    lineTo(w * 0.28f, h * 0.82f)
+                    close()
+                }
+                drawPath(p, color = color, style = stroke)
+            }
+            TabKind.TUNE -> {
+                // 3 slider horizontal
+                listOf(0.25f to 0.38f, 0.5f to 0.68f, 0.75f to 0.44f).forEach { (yFrac, knobX) ->
+                    val y = h * yFrac
+                    drawLine(color, Offset(w * 0.14f, y), Offset(w * 0.86f, y), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    drawCircle(color, radius = 2.6.dp.toPx(), center = Offset(w * knobX, y))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RssiBars(rssi: Int, modifier: Modifier = Modifier) {
+    val level = when {
+        rssi >= -60 -> 4
+        rssi >= -72 -> 3
+        rssi >= -84 -> 2
+        else -> 1
+    }
+    val activeColor = when (level) {
+        4, 3 -> GREEN
+        2 -> AMBER
+        else -> RED
+    }
+    val inactiveColor = MaterialTheme.colorScheme.outline
+
+    Canvas(modifier) {
+        val barWidth = size.width / 5.5f
+        val gap = (size.width - barWidth * 4) / 3f
+        for (i in 0 until 4) {
+            val barH = size.height * ((i + 1) / 4f)
+            val x = i * (barWidth + gap)
+            val y = size.height - barH
+            drawRoundRect(
+                color = if (i < level) activeColor else inactiveColor,
+                topLeft = Offset(x, y),
+                size = Size(barWidth, barH),
+                cornerRadius = CornerRadius(1.5.dp.toPx()),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BluetoothRadarIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val p = Path().apply {
+            moveTo(w * 0.5f, h * 0.14f)
+            lineTo(w * 0.5f, h * 0.86f)
+            lineTo(w * 0.74f, h * 0.66f)
+            lineTo(w * 0.28f, h * 0.34f)
+            moveTo(w * 0.5f, h * 0.14f)
+            lineTo(w * 0.74f, h * 0.34f)
+            lineTo(w * 0.28f, h * 0.66f)
+        }
+        drawPath(p, color = color, style = stroke)
+    }
+}
+
+@Composable
+private fun PlayStopIcon(running: Boolean, color: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        if (running) {
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(size.width * 0.18f, size.height * 0.18f),
+                size = Size(size.width * 0.64f, size.height * 0.64f),
+                cornerRadius = CornerRadius(3.dp.toPx()),
+            )
+        } else {
+            val p = Path().apply {
+                moveTo(size.width * 0.22f, size.height * 0.14f)
+                lineTo(size.width * 0.86f, size.height * 0.5f)
+                lineTo(size.width * 0.22f, size.height * 0.86f)
+                close()
+            }
+            drawPath(p, color = color)
+        }
+    }
 }
