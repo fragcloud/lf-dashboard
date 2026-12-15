@@ -17,6 +17,8 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -57,6 +59,7 @@ class LfBle(context: Context) {
         private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         private const val TARGET_MTU = 185
+        private const val SCAN_TIMEOUT_MS = 12_000L
     }
 
     private val app = context.applicationContext
@@ -80,6 +83,8 @@ class LfBle(context: Context) {
 
     private var scanning = false
     private var scanCallback: ScanCallback? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val scanTimeoutRunnable = Runnable { stopScan() }
 
     // ------------------------------------------------------------- izin
 
@@ -132,6 +137,7 @@ class LfBle(context: Context) {
             }
 
             override fun onScanFailed(errorCode: Int) {
+                mainHandler.removeCallbacks(scanTimeoutRunnable)
                 scanning = false
                 emitState(State.Failed("Scan gagal (kode $errorCode)"))
             }
@@ -140,11 +146,14 @@ class LfBle(context: Context) {
         scanCallback = cb
         scanning = true
         scanner.startScan(filters, settings, cb)
+        mainHandler.removeCallbacks(scanTimeoutRunnable)
+        mainHandler.postDelayed(scanTimeoutRunnable, SCAN_TIMEOUT_MS)
         emitState(State.Scanning)
     }
 
     @SuppressLint("MissingPermission")
     fun stopScan() {
+        mainHandler.removeCallbacks(scanTimeoutRunnable)
         val cb = scanCallback
         scanCallback = null
         if (!scanning) return
@@ -201,7 +210,9 @@ class LfBle(context: Context) {
             writeQueue.clear()
             writing = false
         }
-        rxBuffer.setLength(0)
+        synchronized(rxBuffer) {
+            rxBuffer.setLength(0)
+        }
     }
 
     // ------------------------------------------------------------- tulis
@@ -251,7 +262,10 @@ class LfBle(context: Context) {
         }
 
         if (!ok) {
-            synchronized(lock) { writing = false }
+            synchronized(lock) {
+                writeQueue.clear()
+                writing = false
+            }
         }
     }
 

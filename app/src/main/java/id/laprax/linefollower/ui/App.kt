@@ -692,7 +692,8 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                TurnButton("↑", "Lurus", MaterialTheme.colorScheme.primary) {
+                val routeFull = state.route.size >= LfViewModel.MAX_ROUTE
+                TurnButton("↑", "Lurus", MaterialTheme.colorScheme.primary, enabled = !routeFull) {
                     vm.addTurn(Turn.STRAIGHT)
                 }
                 Spacer(Modifier.height(8.dp))
@@ -700,15 +701,15 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TurnButton("←", "Kiri", MaterialTheme.colorScheme.primary) {
+                    TurnButton("←", "Kiri", MaterialTheme.colorScheme.primary, enabled = !routeFull) {
                         vm.addTurn(Turn.LEFT)
                     }
-                    TurnButton("→", "Kanan", MaterialTheme.colorScheme.primary) {
+                    TurnButton("→", "Kanan", MaterialTheme.colorScheme.primary, enabled = !routeFull) {
                         vm.addTurn(Turn.RIGHT)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                TurnButton("↓", "Finish", GREEN) {
+                TurnButton("↓", "Finish", GREEN, enabled = !routeFull) {
                     vm.addTurn(Turn.FINISH)
                 }
             }
@@ -731,7 +732,7 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f),
                     )
-                    PillBadge("${state.route.size} langkah", AMBER)
+                    PillBadge("${state.route.size}/${LfViewModel.MAX_ROUTE} langkah", if (state.route.size >= LfViewModel.MAX_ROUTE) RED else AMBER)
                 }
 
                 if (state.route.isNotEmpty()) {
@@ -889,10 +890,11 @@ private fun SideSegment(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TurnButton(symbol: String, label: String, accent: Color, onClick: () -> Unit) {
+private fun TurnButton(symbol: String, label: String, accent: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         FilledTonalButton(
             onClick = onClick,
+            enabled = enabled,
             modifier = Modifier.size(64.dp),
             shape = MaterialTheme.shapes.medium,
             contentPadding = PaddingValues(0.dp),
@@ -1017,7 +1019,7 @@ private fun RunTab(state: LfViewModel.UiState, vm: LfViewModel) {
             val stateColor = when (status?.state) {
                 "RUN", "TURN" -> GREEN
                 "IDLE", "READY" -> AMBER
-                "ERR", "FAULT" -> RED
+                "ERROR", "ERR", "FAULT" -> RED
                 else -> MaterialTheme.colorScheme.onSurface
             }
             Stat("State", status?.state ?: "-", Modifier.weight(1f), valueColor = stateColor)
@@ -1224,7 +1226,7 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
         }
 
         Button(
-            onClick = { vm.applyTuning(kp, ki, kd); vm.applyBase(base.toInt()) },
+            onClick = { vm.applyTuningAndBase(kp, ki, kd, base.toInt()) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -1292,7 +1294,11 @@ private fun SliderRow(
         }
         Slider(
             value = value,
-            onValueChange = onChange,
+            onValueChange = { raw ->
+                val snapped = (kotlin.math.round((raw - range.start) / step) * step + range.start)
+                    .coerceIn(range.start, range.endInclusive)
+                onChange(snapped)
+            },
             valueRange = range,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,

@@ -32,7 +32,12 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         val connected: Boolean get() = connection is LfBle.State.Connected
     }
 
+    companion object {
+        const val MAX_ROUTE = 16
+    }
+
     private val ble = LfBle(app)
+    private var pendingBase: Int? = null
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -72,7 +77,14 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         send(Protocol.setSide(side))
     }
 
-    fun addTurn(turn: Turn) = _state.update { it.copy(route = it.route + turn) }
+    fun addTurn(turn: Turn) = _state.update { s ->
+        if (s.route.size >= MAX_ROUTE) {
+            note("Maksimal $MAX_ROUTE langkah route")
+            s
+        } else {
+            s.copy(route = s.route + turn)
+        }
+    }
 
     fun removeTurn(index: Int) = _state.update {
         val list = it.route.toMutableList()
@@ -117,6 +129,16 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyBase(pwm: Int) = send(Protocol.base(pwm))
 
+    fun applyTuningAndBase(kp: Float, ki: Float, kd: Float, base: Int) {
+        if (!_state.value.connected) {
+            note("Belum terhubung")
+            return
+        }
+        pendingBase = base
+        ble.send(Protocol.tuning(kp, ki, kd))
+        ble.send(Protocol.base(base))
+    }
+
     // -------------------------------------------------------------- event
 
     private fun send(command: String) {
@@ -143,6 +165,17 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
                     // Satu perintah dump mengirim #R, #P, dan #K sekaligus.
                     ble.send(Protocol.stream(true))
                     ble.send("d")
+                }
+                if (event.state is LfBle.State.Idle || event.state is LfBle.State.Failed) {
+                    pendingBase = null
+                    _state.update {
+                        it.copy(
+                            frame = null,
+                            status = null,
+                            calibValid = null,
+                            firmware = null,
+                        )
+                    }
                 }
                 if (event.state is LfBle.State.Failed) {
                     note((event.state as LfBle.State.Failed).reason)
@@ -173,7 +206,16 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(route = event.info.turns, side = event.info.side)
             }
 
-            is Protocol.Event.TuningEvent -> _state.update { it.copy(tuning = event.tuning) }
+            is Protocol.Event.TuningEvent -> _state.update { s ->
+                val expectedBase = pendingBase
+                val merged = if (expectedBase != null && event.tuning.base != expectedBase) {
+                    event.tuning.copy(base = expectedBase)
+                } else {
+                    pendingBase = null
+                    event.tuning
+                }
+                s.copy(tuning = merged)
+            }
 
             is Protocol.Event.Ok -> note("OK ${event.message}".trim())
 
