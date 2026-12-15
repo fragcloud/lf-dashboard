@@ -1226,18 +1226,40 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
         }
 
         Button(
-            onClick = { vm.applyTuningAndBase(kp, ki, kd, base.toInt()) },
+            onClick = { vm.saveTuningAndBase(kp, ki, kd, base.toInt()) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
             enabled = state.connected,
             shape = MaterialTheme.shapes.medium,
         ) {
-            Text("Kirim ke Robot", fontWeight = FontWeight.SemiBold)
+            Text("Kirim + Simpan ke Robot", fontWeight = FontWeight.SemiBold)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { vm.applyTuningAndBase(kp, ki, kd, base.toInt()) },
+                modifier = Modifier.weight(1f),
+                enabled = state.connected,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Text("Terapkan Saja", fontSize = 13.sp)
+            }
+            OutlinedButton(
+                onClick = { vm.resetTuning() },
+                modifier = Modifier.weight(1f),
+                enabled = state.connected,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, RED.copy(alpha = 0.45f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+            ) {
+                Text("Reset Default", fontSize = 13.sp)
+            }
         }
 
         Banner(
-            "Nilai ini tidak disimpan ke NVS. Setelah robot restart, tuning kembali ke nilai di config.h.",
+            "Gunakan Kirim + Simpan agar PID dan Base PWM tersimpan di NVS dan bertahan setelah robot dimatikan.",
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

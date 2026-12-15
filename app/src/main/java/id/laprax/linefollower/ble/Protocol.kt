@@ -92,6 +92,10 @@ object Protocol {
 
     fun saveRoute() = "route save"
 
+    fun saveTuning() = "p save"
+
+    fun resetTuning() = "p reset"
+
     private fun fmt(v: Float): String {
         // Tiga desimal cukup; hindari notasi ilmiah untuk nilai kecil.
         val s = String.format(java.util.Locale.US, "%.3f", v)

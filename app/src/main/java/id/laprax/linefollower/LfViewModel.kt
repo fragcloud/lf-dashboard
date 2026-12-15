@@ -139,6 +139,22 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         ble.send(Protocol.base(base))
     }
 
+    fun saveTuningAndBase(kp: Float, ki: Float, kd: Float, base: Int) {
+        if (!_state.value.connected) {
+            note("Belum terhubung")
+            return
+        }
+        pendingBase = base
+        ble.send(Protocol.tuning(kp, ki, kd))
+        ble.send(Protocol.base(base))
+        ble.send(Protocol.saveTuning())
+    }
+
+    fun resetTuning() {
+        pendingBase = null
+        send(Protocol.resetTuning())
+    }
+
     // -------------------------------------------------------------- event
 
     private fun send(command: String) {
