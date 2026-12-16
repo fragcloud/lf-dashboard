@@ -123,6 +123,21 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
 
     fun markBlack() = send(Protocol.calBlack())
 
+    fun markWhiteChannel(ch: Int) = send(Protocol.calWhite(ch))
+
+    fun markBlackChannel(ch: Int) = send(Protocol.calBlack(ch))
+
+    fun setCalibChannel(ch: Int, min: Int, max: Int, thr: Int) {
+        if (!_state.value.connected) {
+            note("Belum terhubung")
+            return
+        }
+        ble.send(Protocol.calSet(ch, min, max))
+        ble.send(Protocol.calThreshold(ch, thr))
+    }
+
+    fun setThresholdAll(thr: Int) = send(Protocol.calThreshold(thr))
+
     fun saveCalib() = send(Protocol.calSave())
 
     fun applyTuning(kp: Float, ki: Float, kd: Float) = send(Protocol.tuning(kp, ki, kd))

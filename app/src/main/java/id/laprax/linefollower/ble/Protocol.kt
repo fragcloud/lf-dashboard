@@ -47,7 +47,7 @@ object Protocol {
         val calibOk: Boolean,
     )
 
-    data class CalibRow(val channel: Int, val min: Int, val max: Int, val span: Int)
+    data class CalibRow(val channel: Int, val min: Int, val max: Int, val span: Int, val thr: Int = 600)
 
     data class RouteInfo(val turns: List<Turn>, val side: Char)
 
@@ -78,6 +78,16 @@ object Protocol {
     fun calWhite() = "cal w"
 
     fun calBlack() = "cal b"
+
+    fun calWhite(ch: Int) = "cal w $ch"
+
+    fun calBlack(ch: Int) = "cal b $ch"
+
+    fun calSet(ch: Int, min: Int, max: Int) = "cal set $ch $min $max"
+
+    fun calThreshold(thr: Int) = "cal thr $thr"
+
+    fun calThreshold(ch: Int, thr: Int) = "cal thr $ch $thr"
 
     fun calSave() = "cal save"
 
@@ -207,6 +217,7 @@ object Protocol {
                 min = map["min"]?.toIntOrNull() ?: 0,
                 max = map["max"]?.toIntOrNull() ?: 0,
                 span = map["span"]?.toIntOrNull() ?: 0,
+                thr = map["thr"]?.toIntOrNull() ?: 600,
             )
         )
     }
