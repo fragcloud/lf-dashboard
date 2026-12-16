@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,6 +52,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -485,7 +487,7 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
         }
 
         // Sensor Live Card
-        SensorLiveCard(frame = state.frame, calib = state.calib, height = 116.dp)
+        SensorLiveCard(frame = state.frame, calib = state.calib, height = 136.dp)
 
         // Tombol aksi kalibrasi
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -542,13 +544,38 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
             Text("Simpan ke Robot", fontWeight = FontWeight.SemiBold)
         }
 
-        OutlinedButton(
-            onClick = { vm.requestCalib() },
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        ) {
-            Text("Baca Kalibrasi dari Robot")
+        var confirmResetCalib by remember { mutableStateOf(false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { vm.requestCalib() },
+                modifier = Modifier.weight(1f),
+                enabled = state.connected,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Text("Baca dari Robot", fontSize = 13.sp)
+            }
+            OutlinedButton(
+                onClick = { confirmResetCalib = true },
+                modifier = Modifier.weight(1f),
+                enabled = state.connected,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, RED.copy(alpha = 0.45f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+            ) {
+                Text("Reset Kalibrasi", fontSize = 13.sp)
+            }
+        }
+        if (confirmResetCalib) {
+            ConfirmResetDialog(
+                title = "Reset Kalibrasi ke Default?",
+                message = "Data kalibrasi (Min, Max, Threshold) di robot dan memori NVS akan dikosongkan ke default.",
+                onConfirm = {
+                    confirmResetCalib = false
+                    vm.resetCalib()
+                },
+                onDismiss = { confirmResetCalib = false },
+            )
         }
 
         when (state.calibValid) {
@@ -603,7 +630,7 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
             }
         }
 
-        if (state.calib.isNotEmpty()) {
+        if (state.calib.isNotEmpty() || state.frame != null) {
             var selectedCh by remember { mutableStateOf<Int?>(null) }
             Card(
                 Modifier.fillMaxWidth(),
@@ -619,24 +646,27 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "Ketuk baris untuk edit",
+                            "Ketuk S1–S8 untuk edit",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        Cell("CH", 0.65f, true)
-                        Cell("MIN", 0.95f, true)
-                        Cell("MAX", 0.95f, true)
-                        Cell("SPAN", 0.95f, true)
-                        Cell("THR", 0.9f, true)
+                        Cell("CH", 0.55f, true)
+                        Cell("RAW", 0.9f, true)
+                        Cell("MIN", 0.85f, true)
+                        Cell("MAX", 0.85f, true)
+                        Cell("SPAN", 0.85f, true)
+                        Cell("THR", 0.75f, true)
                     }
                     HorizontalDivider(
                         Modifier.padding(vertical = 8.dp),
                         color = MaterialTheme.colorScheme.outlineVariant,
                     )
-                    state.calib.toSortedMap().forEach { (ch, row) ->
+                    (1..8).forEach { ch ->
+                        val row = state.calib[ch] ?: Protocol.CalibRow(ch, 0, 4095, 0, 600)
+                        val liveRaw = state.frame?.raw?.getOrNull(ch - 1)
                         val ok = row.span >= 250
                         val expanded = selectedCh == ch
                         Row(
@@ -648,11 +678,12 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                 .padding(vertical = 6.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Cell("S$ch", 0.65f, false, MaterialTheme.colorScheme.primary)
-                            Cell(row.min.toString(), 0.95f, false)
-                            Cell(row.max.toString(), 0.95f, false)
-                            Cell(row.span.toString(), 0.95f, false, if (ok) GREEN else RED)
-                            Cell(row.thr.toString(), 0.9f, false, AMBER)
+                            Cell("S$ch", 0.55f, false, MaterialTheme.colorScheme.primary)
+                            Cell(liveRaw?.toString() ?: "-", 0.9f, false, TEAL)
+                            Cell(row.min.toString(), 0.85f, false)
+                            Cell(row.max.toString(), 0.85f, false)
+                            Cell(row.span.toString(), 0.85f, false, if (ok) GREEN else RED)
+                            Cell(row.thr.toString(), 0.75f, false, AMBER)
                         }
 
                         if (expanded) {
@@ -672,11 +703,20 @@ private fun CalibTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                     Modifier.padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Text(
-                                        "Kalibrasi & Threshold S$ch",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "Kalibrasi & Threshold S$ch",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (liveRaw != null) {
+                                            PillBadge("RAW $liveRaw", TEAL)
+                                        }
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedButton(
                                             onClick = { vm.markWhiteChannel(ch) },
@@ -980,10 +1020,12 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
         ) {
             Text("Kirim + Simpan ke Robot", fontWeight = FontWeight.SemiBold)
         }
+        var confirmResetRoute by remember { mutableStateOf(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { vm.requestRoute() },
                 modifier = Modifier.weight(1f),
+                enabled = state.connected,
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
@@ -994,15 +1036,31 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                 modifier = Modifier.weight(1f),
                 enabled = state.route.isNotEmpty(),
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(
-                    1.dp,
-                    if (state.route.isNotEmpty()) RED.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outlineVariant,
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
                 Text("Kosongkan", fontSize = 13.sp)
             }
+        }
+        OutlinedButton(
+            onClick = { confirmResetRoute = true },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = state.connected,
+            shape = MaterialTheme.shapes.medium,
+            border = BorderStroke(1.dp, RED.copy(alpha = 0.45f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+        ) {
+            Text("Reset Route ke Default", fontSize = 13.sp)
+        }
+        if (confirmResetRoute) {
+            ConfirmResetDialog(
+                title = "Reset Route ke Default?",
+                message = "Urutan persimpangan di robot dan memori NVS akan dikembalikan ke route bawaan firmware.",
+                onConfirm = {
+                    confirmResetRoute = false
+                    vm.resetRoute()
+                },
+                onDismiss = { confirmResetRoute = false },
+            )
         }
     }
 }
@@ -1189,7 +1247,7 @@ private fun RunTab(state: LfViewModel.UiState, vm: LfViewModel) {
             )
         }
 
-        SensorLiveCard(frame = state.frame, calib = state.calib, height = 110.dp)
+        SensorLiveCard(frame = state.frame, calib = state.calib, height = 130.dp)
 
         // Motor PWM & Hitam
         Card(
@@ -1381,6 +1439,9 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
             Text("Kirim + Simpan ke Robot", fontWeight = FontWeight.SemiBold)
         }
 
+        var confirmResetTune by remember { mutableStateOf(false) }
+        var confirmResetAll by remember { mutableStateOf(false) }
+
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { vm.applyTuningAndBase(kp, ki, kd, base.toInt()) },
@@ -1392,14 +1453,14 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
                 Text("Terapkan Saja", fontSize = 13.sp)
             }
             OutlinedButton(
-                onClick = { vm.resetTuning() },
+                onClick = { confirmResetTune = true },
                 modifier = Modifier.weight(1f),
                 enabled = state.connected,
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, RED.copy(alpha = 0.45f)),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
             ) {
-                Text("Reset Default", fontSize = 13.sp)
+                Text("Reset PID & PWM", fontSize = 13.sp)
             }
         }
 
@@ -1407,6 +1468,55 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
             "Gunakan Kirim + Simpan agar PID dan Base PWM tersimpan di NVS dan bertahan setelah robot dimatikan.",
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, RED.copy(alpha = 0.35f)),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Reset Semua Pengaturan", style = MaterialTheme.typography.titleSmall, color = RED)
+                Text(
+                    "Kembalikan Kalibrasi, PID & Base PWM, serta Route ke nilai bawaan firmware dan hapus seluruh simpanan NVS.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = { confirmResetAll = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = state.connected,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, RED.copy(alpha = 0.6f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = RED),
+                ) {
+                    Text("Reset Semua ke Default", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (confirmResetTune) {
+            ConfirmResetDialog(
+                title = "Reset PID & Base PWM?",
+                message = "Nilai Kp, Ki, Kd, dan Base PWM akan dikembalikan ke default firmware dan dihapus dari NVS.",
+                onConfirm = {
+                    confirmResetTune = false
+                    vm.resetTuning()
+                },
+                onDismiss = { confirmResetTune = false },
+            )
+        }
+        if (confirmResetAll) {
+            ConfirmResetDialog(
+                title = "Reset Semua Pengaturan?",
+                message = "Kalibrasi sensor, PID & Base PWM, serta Route akan direset ke default pabrik dan seluruh NVS dihapus.",
+                onConfirm = {
+                    confirmResetAll = false
+                    vm.resetAll()
+                },
+                onDismiss = { confirmResetAll = false },
+            )
+        }
     }
 }
 
@@ -1522,6 +1632,7 @@ private fun SensorBars(
     height: Dp,
 ) {
     val values = frame?.values ?: List(8) { 0 }
+    val rawValues = frame?.raw ?: emptyList()
 
     Box(
         Modifier
@@ -1580,6 +1691,14 @@ private fun SensorBars(
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace,
                         color = if (onLine) AMBER else MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    Text(
+                        rawValues.getOrNull(idx)?.toString() ?: "-",
+                        fontSize = 8.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = TEAL.copy(alpha = 0.9f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                     )
@@ -1644,6 +1763,33 @@ private fun Banner(text: String, color: Color) {
             color = color,
         )
     }
+}
+
+@Composable
+private fun ConfirmResetDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = RED),
+            ) {
+                Text("Ya, Reset", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        },
+    )
 }
 
 @Composable

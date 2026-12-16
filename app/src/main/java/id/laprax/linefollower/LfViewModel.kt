@@ -117,6 +117,8 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
 
     fun requestRoute() = send("route")
 
+    fun resetRoute() = send(Protocol.resetRoute())
+
     fun requestCalib() = send(Protocol.calRefresh())
 
     fun markWhite() = send(Protocol.calWhite())
@@ -139,6 +141,8 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
     fun setThresholdAll(thr: Int) = send(Protocol.calThreshold(thr))
 
     fun saveCalib() = send(Protocol.calSave())
+
+    fun resetCalib() = send(Protocol.calReset())
 
     fun applyTuning(kp: Float, ki: Float, kd: Float) = send(Protocol.tuning(kp, ki, kd))
 
@@ -168,6 +172,11 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
     fun resetTuning() {
         pendingBase = null
         send(Protocol.resetTuning())
+    }
+
+    fun resetAll() {
+        pendingBase = null
+        send(Protocol.resetAll())
     }
 
     // -------------------------------------------------------------- event

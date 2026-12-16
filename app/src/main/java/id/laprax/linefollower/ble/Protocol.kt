@@ -7,7 +7,7 @@ package id.laprax.linefollower.ble
  *
  * Robot -> HP:
  *   LF1 2.0                       handshake
- *   #C n=a,b,c,... pos=x blk=n lost=n    frame sensor (20 Hz saat stream on)
+ *   #C n=a,b,c,... r=a,b,c,... pos=x blk=n lost=n  frame sensor (20 Hz saat stream on)
  *   #S st=RUN j=3/7 pwm=L,R base=n lost=n blk=n side=R cal=1
  *   #K ch=1 min=n max=n span=n    satu baris per kanal
  *   #K valid=0|1
@@ -29,6 +29,7 @@ object Protocol {
 
     data class SensorFrame(
         val values: List<Int>,
+        val raw: List<Int> = emptyList(),
         val position: Float,
         val black: Int,
         val lost: Boolean,
@@ -91,6 +92,8 @@ object Protocol {
 
     fun calSave() = "cal save"
 
+    fun calReset() = "cal reset"
+
     fun calRefresh() = "cal"
 
     fun tuning(kp: Float, ki: Float, kd: Float) =
@@ -102,9 +105,13 @@ object Protocol {
 
     fun saveRoute() = "route save"
 
+    fun resetRoute() = "route reset"
+
     fun saveTuning() = "p save"
 
     fun resetTuning() = "p reset"
+
+    fun resetAll() = "reset all"
 
     private fun fmt(v: Float): String {
         // Tiga desimal cukup; hindari notasi ilmiah untuk nilai kecil.
@@ -132,9 +139,10 @@ object Protocol {
         }
     }
 
-    /** "n=1,2,3 pos=0.12 blk=3 lost=0" */
+    /** "n=1,2,3 r=400,500,600 pos=0.12 blk=3 lost=0" */
     private fun parseSensors(rest: String): Event.Sensors? {
         var values: List<Int>? = null
+        var raw: List<Int> = emptyList()
         var pos = 0f
         var black = 0
         var lost = false
@@ -147,6 +155,7 @@ object Protocol {
 
             when (key) {
                 "n" -> values = value.split(',').mapNotNull { it.toIntOrNull() }
+                "r" -> raw = value.split(',').mapNotNull { it.toIntOrNull() }
                 "pos" -> pos = value.toFloatOrNull() ?: 0f
                 "blk" -> black = value.toIntOrNull() ?: 0
                 "lost" -> lost = value == "1"
@@ -154,7 +163,7 @@ object Protocol {
         }
 
         val v = values ?: return null
-        return Event.Sensors(SensorFrame(v, pos, black, lost))
+        return Event.Sensors(SensorFrame(v, raw, pos, black, lost))
     }
 
     /** "st=RUN j=3/7 pwm=420,415 base=420 lost=0 blk=2 side=R cal=1" */
