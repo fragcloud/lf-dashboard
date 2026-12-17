@@ -1011,6 +1011,8 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                                     if (jt.brk >= 0) add("brk:${jt.brk}")
                                                     if (jt.tto >= 0) add("tto:${jt.tto}")
                                                     if (jt.pwm >= 0) add("pwm:${jt.pwm}")
+                                                    if (jt.pbrk == 0) add("pbrk:OFF")
+                                                    else if (jt.pbrk > 0) add("pbrk:${jt.pbrk}")
                                                 }
                                                 Text(
                                                     parts.joinToString(" "),
@@ -1053,6 +1055,21 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                         var brkTxt by remember(index, jt.brk) { mutableStateOf(if (jt.brk >= 0) jt.brk.toString() else "") }
                                         var ttoTxt by remember(index, jt.tto) { mutableStateOf(if (jt.tto >= 0) jt.tto.toString() else "") }
                                         var pwmTxt by remember(index, jt.pwm) { mutableStateOf(if (jt.pwm >= 0) jt.pwm.toString() else "") }
+                                        // pbrkMode: -1 = Global, 0 = OFF, 1 = ON
+                                        var pbrkMode by remember(index, jt.pbrk) {
+                                            mutableIntStateOf(
+                                                when {
+                                                    jt.pbrk < 0 -> -1
+                                                    jt.pbrk == 0 -> 0
+                                                    else -> 1
+                                                }
+                                            )
+                                        }
+                                        var pbrkMsTxt by remember(index, jt.pbrk) {
+                                            mutableStateOf(
+                                                if (jt.pbrk > 0) jt.pbrk.toString() else state.timing.preBrakeMs.toString()
+                                            )
+                                        }
 
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                         Column(
@@ -1116,6 +1133,39 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    "Rem Sblm Belok",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Row(
+                                                    Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                        .padding(3.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    SideSegment("Global", selected = pbrkMode == -1) { pbrkMode = -1 }
+                                                    SideSegment("ON", selected = pbrkMode == 1) { pbrkMode = 1 }
+                                                    SideSegment("OFF", selected = pbrkMode == 0) { pbrkMode = 0 }
+                                                }
+                                            }
+                                            if (pbrkMode == 1) {
+                                                OutlinedTextField(
+                                                    value = pbrkMsTxt,
+                                                    onValueChange = { s -> pbrkMsTxt = s.filter { it.isDigit() }.take(3) },
+                                                    label = { Text("Durasi rem sblm belok J${index + 1} (ms)", fontSize = 11.sp) },
+                                                    placeholder = { Text("${state.timing.preBrakeMs}", fontSize = 12.sp) },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                )
+                                            }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 OutlinedButton(
                                                     onClick = {
@@ -1124,6 +1174,8 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                                         brkTxt = ""
                                                         ttoTxt = ""
                                                         pwmTxt = ""
+                                                        pbrkMode = -1
+                                                        pbrkMsTxt = state.timing.preBrakeMs.toString()
                                                         vm.updateJunctionTiming(index, Protocol.JunctionTiming())
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -1133,12 +1185,18 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                                                 }
                                                 Button(
                                                     onClick = {
+                                                        val pbrkVal = when (pbrkMode) {
+                                                            0 -> 0
+                                                            1 -> (pbrkMsTxt.toIntOrNull() ?: state.timing.preBrakeMs).coerceIn(1, 500)
+                                                            else -> -1
+                                                        }
                                                         val updated = Protocol.JunctionTiming(
                                                             pre = preTxt.toIntOrNull()?.coerceIn(0, 800) ?: -1,
                                                             tmin = tminTxt.toIntOrNull()?.coerceIn(0, 1500) ?: -1,
                                                             brk = brkTxt.toIntOrNull()?.coerceIn(0, 500) ?: -1,
                                                             tto = ttoTxt.toIntOrNull()?.coerceIn(300, 5000) ?: -1,
                                                             pwm = pwmTxt.toIntOrNull()?.coerceIn(120, 900) ?: -1,
+                                                            pbrk = pbrkVal,
                                                         )
                                                         vm.updateJunctionTiming(index, updated)
                                                     },

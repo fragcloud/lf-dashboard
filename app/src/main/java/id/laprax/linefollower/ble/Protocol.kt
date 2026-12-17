@@ -77,9 +77,10 @@ object Protocol {
         val brk: Int = -1,
         val tto: Int = -1,
         val pwm: Int = -1,
+        val pbrk: Int = -1,
     ) {
         val isCustom: Boolean
-            get() = pre >= 0 || tmin >= 0 || brk >= 0 || tto >= 0 || pwm >= 0
+            get() = pre >= 0 || tmin >= 0 || brk >= 0 || tto >= 0 || pwm >= 0 || pbrk >= 0
     }
 
     sealed interface Event {
@@ -161,7 +162,7 @@ object Protocol {
     fun requestTimingConfig() = "cfg"
 
     fun setJunctionTiming(idx1Based: Int, t: JunctionTiming) =
-        "jcfg $idx1Based ${t.pre} ${t.tmin} ${t.brk} ${t.tto} ${t.pwm}"
+        "jcfg $idx1Based ${t.pre} ${t.tmin} ${t.brk} ${t.tto} ${t.pwm} ${t.pbrk}"
 
     fun resetJunctionTiming(idx1Based: Int) = "jcfg reset $idx1Based"
     fun resetAllJunctionTimings() = "jcfg reset"
@@ -374,6 +375,7 @@ object Protocol {
                 brk = map["brk"]?.toIntOrNull() ?: -1,
                 tto = map["tto"]?.toIntOrNull() ?: -1,
                 pwm = map["pwm"]?.toIntOrNull() ?: -1,
+                pbrk = map["pbrk"]?.toIntOrNull() ?: -1,
             )
         )
     }

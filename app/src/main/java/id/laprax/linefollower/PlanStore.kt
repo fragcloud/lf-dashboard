@@ -47,6 +47,7 @@ class PlanStore(context: Context) {
                                 brk = t.optInt("brk", -1),
                                 tto = t.optInt("tto", -1),
                                 pwm = t.optInt("pwm", -1),
+                                pbrk = t.optInt("pbrk", -1),
                             )
                             if (jt.isCustom) jMap[idx] = jt
                         }
@@ -77,6 +78,7 @@ class PlanStore(context: Context) {
                     t.put("brk", jt.brk)
                     t.put("tto", jt.tto)
                     t.put("pwm", jt.pwm)
+                    t.put("pbrk", jt.pbrk)
                     jObj.put(idx.toString(), t)
                 }
             }
