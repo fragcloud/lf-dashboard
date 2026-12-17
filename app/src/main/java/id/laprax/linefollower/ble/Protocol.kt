@@ -67,6 +67,8 @@ object Protocol {
         val roundTrip: Boolean = true,
         val turnPwm: Int = 400,
         val turnManual: Boolean = false,
+        val preBrake: Boolean = true,
+        val preBrakeMs: Int = 60,
     )
 
     data class JunctionTiming(
@@ -152,6 +154,8 @@ object Protocol {
     fun setUturnMin(ms: Int) = "umin $ms"
     fun setFinishPause(ms: Int) = "pause $ms"
     fun setRoundTrip(on: Boolean) = if (on) "rt 1" else "rt 0"
+    fun setPreTurnBrake(on: Boolean) = if (on) "pbrk 1" else "pbrk 0"
+    fun setPreTurnBrakeMs(ms: Int) = "pbrkms $ms"
     fun setTurnPwm(pwm: Int) = "t $pwm"
     fun setTurnPwmAuto() = "t auto"
     fun requestTimingConfig() = "cfg"
@@ -347,6 +351,8 @@ object Protocol {
                 "rt" -> cfg = cfg.copy(roundTrip = value == "1")
                 "turn" -> cfg = cfg.copy(turnPwm = value.toIntOrNull() ?: cfg.turnPwm)
                 "tman" -> cfg = cfg.copy(turnManual = value == "1")
+                "pbrk" -> cfg = cfg.copy(preBrake = value == "1")
+                "pbrkms" -> cfg = cfg.copy(preBrakeMs = value.toIntOrNull() ?: cfg.preBrakeMs)
             }
         }
         return Event.TimingEvent(cfg)

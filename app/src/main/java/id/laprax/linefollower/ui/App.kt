@@ -1799,6 +1799,8 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
         var gPause by remember(state.timing) { mutableStateOf(state.timing.pause.toString()) }
         var gTurnPwm by remember(state.timing) { mutableStateOf(if (state.timing.turnManual) state.timing.turnPwm.toString() else "") }
         var gRoundTrip by remember(state.timing) { mutableStateOf(state.timing.roundTrip) }
+        var gPreBrake by remember(state.timing) { mutableStateOf(state.timing.preBrake) }
+        var gPreBrakeMs by remember(state.timing) { mutableStateOf(state.timing.preBrakeMs.toString()) }
 
         Card(
             Modifier.fillMaxWidth(),
@@ -1915,6 +1917,35 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
                         }
                     }
                 }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = gPreBrakeMs,
+                        onValueChange = { s -> gPreBrakeMs = s.filter { it.isDigit() }.take(3) },
+                        label = { Text("Durasi rem sblm belok (ms)", fontSize = 11.sp) },
+                        enabled = gPreBrake,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Rem Sblm Belok", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SideSegment("ON", selected = gPreBrake) { gPreBrake = true }
+                            SideSegment("OFF", selected = !gPreBrake) { gPreBrake = false }
+                        }
+                    }
+                }
                 val buildCfg = {
                     Protocol.TimingConfig(
                         pre = (gPre.toIntOrNull() ?: state.timing.pre).coerceIn(0, 800),
@@ -1929,6 +1960,8 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
                         roundTrip = gRoundTrip,
                         turnPwm = state.timing.turnPwm,
                         turnManual = gTurnPwm.isNotBlank(),
+                        preBrake = gPreBrake,
+                        preBrakeMs = (gPreBrakeMs.toIntOrNull() ?: state.timing.preBrakeMs).coerceIn(0, 500),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -297,6 +297,8 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         ble.send(Protocol.setUturnMin(cfg.umin))
         ble.send(Protocol.setFinishPause(cfg.pause))
         ble.send(Protocol.setRoundTrip(cfg.roundTrip))
+        ble.send(Protocol.setPreTurnBrake(cfg.preBrake))
+        ble.send(Protocol.setPreTurnBrakeMs(cfg.preBrakeMs))
         if (turnPwmManual != null) {
             ble.send(Protocol.setTurnPwm(turnPwmManual))
         } else {
