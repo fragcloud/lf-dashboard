@@ -25,7 +25,8 @@ class PlanStore(context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id").ifBlank { continue }
+                    val id = o.optString("id")
+                    if (id.isBlank()) continue
                     val name = o.optString("name").ifBlank { "Plan ${i + 1}" }
                     val side = o.optString("side", "R").firstOrNull() ?: 'R'
                     val routeStr = o.optString("route", "")
