@@ -28,6 +28,7 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         val tuning: Protocol.Tuning? = null,
         val timing: Protocol.TimingConfig = Protocol.TimingConfig(),
         val junctionTimings: Map<Int, Protocol.JunctionTiming> = emptyMap(),
+        val savedPlans: List<SavedPlan> = emptyList(),
         val firmware: String? = null,
         val log: List<String> = emptyList(),
     ) {
@@ -39,8 +40,9 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val ble = LfBle(app)
+    private val planStore = PlanStore(app)
     private var pendingBase: Int? = null
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(savedPlans = planStore.loadAll()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
@@ -154,6 +156,76 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         ble.send(Protocol.saveRoute())
+    }
+
+    fun saveCurrentPlan(name: String) {
+        val s = _state.value
+        if (s.route.isEmpty()) {
+            note("Route kosong, tidak bisa simpan plan")
+            return
+        }
+        val cleanName = name.trim().ifBlank { "Plan ${s.savedPlans.size + 1}" }
+        val existing = s.savedPlans.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+        val entry = SavedPlan(
+            id = existing?.id ?: System.currentTimeMillis().toString(),
+            name = cleanName,
+            side = s.side,
+            route = s.route,
+            junctionTimings = s.junctionTimings.filter { (idx, jt) -> idx in s.route.indices && jt.isCustom },
+        )
+        val updated = if (existing != null) {
+            s.savedPlans.map { if (it.id == existing.id) entry else it }
+        } else {
+            s.savedPlans + entry
+        }
+        planStore.saveAll(updated)
+        _state.update { it.copy(savedPlans = updated) }
+        note("Plan '$cleanName' disimpan di HP")
+    }
+
+    fun loadPlan(id: String) {
+        val plan = _state.value.savedPlans.firstOrNull { it.id == id } ?: return
+        _state.update {
+            it.copy(
+                side = plan.side,
+                route = plan.route,
+                junctionTimings = plan.junctionTimings,
+            )
+        }
+        note("Plan '${plan.name}' dimuat ke editor")
+    }
+
+    fun uploadPlan(id: String) {
+        val plan = _state.value.savedPlans.firstOrNull { it.id == id } ?: return
+        _state.update {
+            it.copy(
+                side = plan.side,
+                route = plan.route,
+                junctionTimings = plan.junctionTimings,
+            )
+        }
+        if (!_state.value.connected) {
+            note("Belum terhubung — plan dimuat di HP saja")
+            return
+        }
+        ble.send(Protocol.setSide(plan.side))
+        ble.send(Protocol.setRoute(plan.route))
+        ble.send(Protocol.resetAllJunctionTimings())
+        plan.junctionTimings.forEach { (idx, jt) ->
+            if (idx in plan.route.indices && jt.isCustom) {
+                ble.send(Protocol.setJunctionTiming(idx + 1, jt))
+            }
+        }
+        ble.send(Protocol.saveRoute())
+        note("Plan '${plan.name}' diupload ke robot")
+    }
+
+    fun deletePlan(id: String) {
+        val removed = _state.value.savedPlans.firstOrNull { it.id == id } ?: return
+        val updated = _state.value.savedPlans.filterNot { it.id == id }
+        planStore.saveAll(updated)
+        _state.update { it.copy(savedPlans = updated) }
+        note("Plan '${removed.name}' dihapus")
     }
 
     fun requestRoute() = send("route")

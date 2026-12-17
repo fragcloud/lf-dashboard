@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.laprax.linefollower.LfViewModel
+import id.laprax.linefollower.SavedPlan
 import id.laprax.linefollower.ble.LfBle
 import id.laprax.linefollower.ble.Protocol
 import id.laprax.linefollower.ble.Protocol.Turn
@@ -858,6 +859,9 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
             }
         }
 
+        // Plan tersimpan lokal di HP
+        SavedPlansCard(state = state, vm = vm)
+
         // D-Pad tambah persimpangan
         Card(
             Modifier.fillMaxWidth(),
@@ -1206,6 +1210,175 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                 onDismiss = { confirmResetRoute = false },
             )
         }
+    }
+}
+
+@Composable
+private fun SavedPlansCard(state: LfViewModel.UiState, vm: LfViewModel) {
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var planNameText by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<SavedPlan?>(null) }
+
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Plan Tersimpan (HP)", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Simpan kombinasi sisi, route & timing per junction",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = {
+                        planNameText = "Plan ${state.savedPlans.size + 1}"
+                        showSaveDialog = true
+                    },
+                    enabled = state.route.isNotEmpty(),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text("+ Simpan", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            if (state.savedPlans.isEmpty()) {
+                Text(
+                    "Belum ada plan tersimpan. Susun route di bawah lalu ketuk + Simpan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.savedPlans.forEach { plan ->
+                        val customCount = plan.junctionTimings.values.count { it.isCustom }
+                        val preview = plan.route.joinToString(",") { it.code.toString() }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.small,
+                        ) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        plan.name,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    PillBadge("Sisi ${plan.side}", TEAL)
+                                    if (customCount > 0) {
+                                        Spacer(Modifier.width(4.dp))
+                                        PillBadge("${customCount}J custom", AMBER)
+                                    }
+                                }
+                                Text(
+                                    preview,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { vm.loadPlan(plan.id) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = MaterialTheme.shapes.small,
+                                        contentPadding = PaddingValues(vertical = 4.dp),
+                                    ) {
+                                        Text("Muat", fontSize = 12.sp)
+                                    }
+                                    Button(
+                                        onClick = { vm.uploadPlan(plan.id) },
+                                        enabled = state.connected,
+                                        modifier = Modifier.weight(1.3f),
+                                        shape = MaterialTheme.shapes.small,
+                                        contentPadding = PaddingValues(vertical = 4.dp),
+                                    ) {
+                                        Text("Upload ke Robot", fontSize = 12.sp)
+                                    }
+                                    MiniButton("✕", tint = RED) {
+                                        pendingDelete = plan
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("Simpan Plan di HP") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Menyimpan sisi start (${state.side}), ${state.route.size} langkah route, dan timing per junction saat ini. Nama yang sama akan menimpa plan lama.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = planNameText,
+                        onValueChange = { planNameText = it.take(32) },
+                        label = { Text("Nama Plan") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.saveCurrentPlan(planNameText)
+                    showSaveDialog = false
+                }) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
+
+    pendingDelete?.let { plan ->
+        ConfirmResetDialog(
+            title = "Hapus Plan '${plan.name}'?",
+            message = "Plan akan dihapus dari penyimpanan HP. Route yang sedang aktif di robot tidak ikut terhapus.",
+            onConfirm = {
+                vm.deletePlan(plan.id)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null },
+        )
     }
 }
 
