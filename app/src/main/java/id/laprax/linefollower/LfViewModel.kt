@@ -26,6 +26,8 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         val route: List<Turn> = emptyList(),
         val side: Char = 'R',
         val tuning: Protocol.Tuning? = null,
+        val timing: Protocol.TimingConfig = Protocol.TimingConfig(),
+        val junctionTimings: Map<Int, Protocol.JunctionTiming> = emptyMap(),
         val firmware: String? = null,
         val log: List<String> = emptyList(),
     ) {
@@ -86,24 +88,53 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun removeTurn(index: Int) = _state.update {
-        val list = it.route.toMutableList()
-        if (index in list.indices) list.removeAt(index)
-        it.copy(route = list)
-    }
-
-    fun moveTurn(index: Int, delta: Int) = _state.update {
-        val list = it.route.toMutableList()
-        val target = index + delta
-        if (index in list.indices && target in list.indices) {
-            val tmp = list[index]
-            list[index] = list[target]
-            list[target] = tmp
+    fun removeTurn(index: Int) = _state.update { s ->
+        val list = s.route.toMutableList()
+        if (index !in list.indices) return@update s
+        list.removeAt(index)
+        val nextMap = buildMap {
+            s.junctionTimings.forEach { (k, v) ->
+                when {
+                    k < index -> put(k, v)
+                    k > index -> put(k - 1, v)
+                }
+            }
         }
-        it.copy(route = list)
+        s.copy(route = list, junctionTimings = nextMap)
     }
 
-    fun clearRoute() = _state.update { it.copy(route = emptyList()) }
+    fun moveTurn(index: Int, delta: Int) = _state.update { s ->
+        val list = s.route.toMutableList()
+        val target = index + delta
+        if (index !in list.indices || target !in list.indices) return@update s
+        val tmp = list[index]
+        list[index] = list[target]
+        list[target] = tmp
+        val nextMap = s.junctionTimings.toMutableMap()
+        val tA = nextMap.remove(index)
+        val tB = nextMap.remove(target)
+        if (tA != null) nextMap[target] = tA
+        if (tB != null) nextMap[index] = tB
+        s.copy(route = list, junctionTimings = nextMap)
+    }
+
+    fun clearRoute() = _state.update { it.copy(route = emptyList(), junctionTimings = emptyMap()) }
+
+    fun updateJunctionTiming(index: Int, timing: Protocol.JunctionTiming, sendNow: Boolean = true) {
+        _state.update { s ->
+            val nextMap = s.junctionTimings.toMutableMap()
+            if (timing.isCustom) nextMap[index] = timing else nextMap.remove(index)
+            s.copy(junctionTimings = nextMap)
+        }
+        if (sendNow && _state.value.connected) {
+            if (timing.isCustom) {
+                ble.send(Protocol.setJunctionTiming(index + 1, timing))
+            } else {
+                ble.send(Protocol.resetJunctionTiming(index + 1))
+            }
+            ble.send(Protocol.saveJunctionTimings())
+        }
+    }
 
     fun sendRoute() {
         val route = _state.value.route
@@ -111,8 +142,18 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
             note("Route kosong")
             return
         }
-        send(Protocol.setRoute(route))
-        send(Protocol.saveRoute())
+        if (!_state.value.connected) {
+            note("Belum terhubung")
+            return
+        }
+        ble.send(Protocol.setRoute(route))
+        ble.send(Protocol.resetAllJunctionTimings())
+        _state.value.junctionTimings.forEach { (idx, jt) ->
+            if (idx in route.indices && jt.isCustom) {
+                ble.send(Protocol.setJunctionTiming(idx + 1, jt))
+            }
+        }
+        ble.send(Protocol.saveRoute())
     }
 
     fun requestRoute() = send("route")
@@ -167,6 +208,30 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         ble.send(Protocol.tuning(kp, ki, kd))
         ble.send(Protocol.base(base))
         ble.send(Protocol.saveTuning())
+    }
+
+    fun applyGlobalTiming(cfg: Protocol.TimingConfig, turnPwmManual: Int?, save: Boolean) {
+        if (!_state.value.connected) {
+            note("Belum terhubung")
+            return
+        }
+        ble.send(Protocol.setTurnPre(cfg.pre))
+        ble.send(Protocol.setTurnMin(cfg.tmin))
+        ble.send(Protocol.setTurnBrake(cfg.brk))
+        ble.send(Protocol.setTurnTimeout(cfg.tto))
+        ble.send(Protocol.setLostTimeout(cfg.lto))
+        ble.send(Protocol.setCooldown(cfg.cd))
+        ble.send(Protocol.setUturnBack(cfg.back))
+        ble.send(Protocol.setUturnMin(cfg.umin))
+        ble.send(Protocol.setFinishPause(cfg.pause))
+        ble.send(Protocol.setRoundTrip(cfg.roundTrip))
+        if (turnPwmManual != null) {
+            ble.send(Protocol.setTurnPwm(turnPwmManual))
+        } else {
+            ble.send(Protocol.setTurnPwmAuto())
+        }
+        if (save) ble.send(Protocol.saveTuning())
+        ble.send(Protocol.requestTimingConfig())
     }
 
     fun resetTuning() {
@@ -255,6 +320,23 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
                     event.tuning
                 }
                 s.copy(tuning = merged)
+            }
+
+            is Protocol.Event.TimingEvent -> _state.update {
+                it.copy(timing = event.config)
+            }
+
+            Protocol.Event.JunctionTimingClear -> _state.update {
+                it.copy(junctionTimings = emptyMap())
+            }
+
+            is Protocol.Event.JunctionTimingRow -> _state.update { s ->
+                val idx0 = event.index - 1
+                if (idx0 in 0 until MAX_ROUTE) {
+                    s.copy(junctionTimings = s.junctionTimings + (idx0 to event.timing))
+                } else {
+                    s
+                }
             }
 
             is Protocol.Event.Ok -> note("OK ${event.message}".trim())

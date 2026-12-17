@@ -54,6 +54,32 @@ object Protocol {
 
     data class Tuning(val kp: Float, val ki: Float, val kd: Float, val base: Int)
 
+    data class TimingConfig(
+        val pre: Int = 120,
+        val tmin: Int = 140,
+        val brk: Int = 50,
+        val tto: Int = 2000,
+        val lto: Int = 2000,
+        val cd: Int = 120,
+        val back: Int = 200,
+        val umin: Int = 450,
+        val pause: Int = 3000,
+        val roundTrip: Boolean = true,
+        val turnPwm: Int = 400,
+        val turnManual: Boolean = false,
+    )
+
+    data class JunctionTiming(
+        val pre: Int = -1,
+        val tmin: Int = -1,
+        val brk: Int = -1,
+        val tto: Int = -1,
+        val pwm: Int = -1,
+    ) {
+        val isCustom: Boolean
+            get() = pre >= 0 || tmin >= 0 || brk >= 0 || tto >= 0 || pwm >= 0
+    }
+
     sealed interface Event {
         data class Hello(val version: String) : Event
         data class Sensors(val frame: SensorFrame) : Event
@@ -62,6 +88,9 @@ object Protocol {
         data class CalibValid(val valid: Boolean) : Event
         data class Route(val info: RouteInfo) : Event
         data class TuningEvent(val tuning: Tuning) : Event
+        data class TimingEvent(val config: TimingConfig) : Event
+        object JunctionTimingClear : Event
+        data class JunctionTimingRow(val index: Int, val timing: JunctionTiming) : Event
         data class Ok(val message: String) : Event
         data class Err(val message: String) : Event
         data class Unknown(val line: String) : Event
@@ -113,6 +142,28 @@ object Protocol {
 
     fun resetAll() = "reset all"
 
+    fun setTurnPre(ms: Int) = "pre $ms"
+    fun setTurnMin(ms: Int) = "tmin $ms"
+    fun setTurnBrake(ms: Int) = "brk $ms"
+    fun setTurnTimeout(ms: Int) = "tto $ms"
+    fun setLostTimeout(ms: Int) = "lto $ms"
+    fun setCooldown(ms: Int) = "cd $ms"
+    fun setUturnBack(ms: Int) = "back $ms"
+    fun setUturnMin(ms: Int) = "umin $ms"
+    fun setFinishPause(ms: Int) = "pause $ms"
+    fun setRoundTrip(on: Boolean) = if (on) "rt 1" else "rt 0"
+    fun setTurnPwm(pwm: Int) = "t $pwm"
+    fun setTurnPwmAuto() = "t auto"
+    fun requestTimingConfig() = "cfg"
+
+    fun setJunctionTiming(idx1Based: Int, t: JunctionTiming) =
+        "jcfg $idx1Based ${t.pre} ${t.tmin} ${t.brk} ${t.tto} ${t.pwm}"
+
+    fun resetJunctionTiming(idx1Based: Int) = "jcfg reset $idx1Based"
+    fun resetAllJunctionTimings() = "jcfg reset"
+    fun saveJunctionTimings() = "jcfg save"
+    fun requestJunctionTimings() = "jcfg"
+
     private fun fmt(v: Float): String {
         // Tiga desimal cukup; hindari notasi ilmiah untuk nilai kecil.
         val s = String.format(java.util.Locale.US, "%.3f", v)
@@ -132,6 +183,8 @@ object Protocol {
             line.startsWith("#K ") -> parseCalib(line.removePrefix("#K "))
             line.startsWith("#R ") -> parseRoute(line.removePrefix("#R "))
             line.startsWith("#P ") -> parseTuning(line.removePrefix("#P "))
+            line.startsWith("#T ") -> parseTimingConfig(line.removePrefix("#T "))
+            line.startsWith("#J ") -> parseJunctionTiming(line.removePrefix("#J "))
             line.startsWith("OK ") -> Event.Ok(line.removePrefix("OK "))
             line == "OK" -> Event.Ok("")
             line.startsWith("ERR") -> Event.Err(line.removePrefix("ERR").trim())
@@ -272,5 +325,50 @@ object Protocol {
         }
 
         return Event.TuningEvent(Tuning(kp, ki, kd, basePwm))
+    }
+
+    private fun parseTimingConfig(rest: String): Event {
+        var cfg = TimingConfig()
+        for (token in rest.split(' ')) {
+            val i = token.indexOf('=')
+            if (i <= 0) continue
+            val key = token.substring(0, i)
+            val value = token.substring(i + 1)
+            when (key) {
+                "pre" -> cfg = cfg.copy(pre = value.toIntOrNull() ?: cfg.pre)
+                "tmin" -> cfg = cfg.copy(tmin = value.toIntOrNull() ?: cfg.tmin)
+                "brk" -> cfg = cfg.copy(brk = value.toIntOrNull() ?: cfg.brk)
+                "tto" -> cfg = cfg.copy(tto = value.toIntOrNull() ?: cfg.tto)
+                "lto" -> cfg = cfg.copy(lto = value.toIntOrNull() ?: cfg.lto)
+                "cd" -> cfg = cfg.copy(cd = value.toIntOrNull() ?: cfg.cd)
+                "back" -> cfg = cfg.copy(back = value.toIntOrNull() ?: cfg.back)
+                "umin" -> cfg = cfg.copy(umin = value.toIntOrNull() ?: cfg.umin)
+                "pause" -> cfg = cfg.copy(pause = value.toIntOrNull() ?: cfg.pause)
+                "rt" -> cfg = cfg.copy(roundTrip = value == "1")
+                "turn" -> cfg = cfg.copy(turnPwm = value.toIntOrNull() ?: cfg.turnPwm)
+                "tman" -> cfg = cfg.copy(turnManual = value == "1")
+            }
+        }
+        return Event.TimingEvent(cfg)
+    }
+
+    private fun parseJunctionTiming(rest: String): Event {
+        val trimmed = rest.trim()
+        if (trimmed == "clear") return Event.JunctionTimingClear
+        val map = trimmed.split(' ').mapNotNull { token ->
+            val i = token.indexOf('=')
+            if (i <= 0) null else token.substring(0, i) to token.substring(i + 1)
+        }.toMap()
+        val idx = map["i"]?.toIntOrNull() ?: return Event.Unknown("#J $rest")
+        return Event.JunctionTimingRow(
+            index = idx,
+            timing = JunctionTiming(
+                pre = map["pre"]?.toIntOrNull() ?: -1,
+                tmin = map["tmin"]?.toIntOrNull() ?: -1,
+                brk = map["brk"]?.toIntOrNull() ?: -1,
+                tto = map["tto"]?.toIntOrNull() ?: -1,
+                pwm = map["pwm"]?.toIntOrNull() ?: -1,
+            )
+        )
     }
 }

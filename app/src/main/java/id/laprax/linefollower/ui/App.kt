@@ -951,56 +951,200 @@ private fun RouteTab(state: LfViewModel.UiState, vm: LfViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
+                    var expandedJunction by remember { mutableStateOf<Int?>(null) }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         state.route.forEachIndexed { index, turn ->
                             val tint = turnColor(turn)
+                            val jt = state.junctionTimings[index] ?: Protocol.JunctionTiming()
+                            val expanded = expandedJunction == index
+                            val isTurnStep = turn == Turn.LEFT || turn == Turn.RIGHT
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 shape = MaterialTheme.shapes.small,
+                                border = if (jt.isCustom) BorderStroke(1.dp, AMBER.copy(alpha = 0.5f)) else null,
                             ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "${index + 1}",
-                                        modifier = Modifier.width(24.dp),
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Box(
+                                Column(Modifier.fillMaxWidth()) {
+                                    Row(
                                         Modifier
-                                            .size(26.dp)
-                                            .background(tint.copy(alpha = 0.16f), RoundedCornerShape(6.dp)),
-                                        contentAlignment = Alignment.Center,
+                                            .fillMaxWidth()
+                                            .clickable(enabled = isTurnStep) {
+                                                expandedJunction = if (expanded) null else index
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            symbol(turn),
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = tint,
+                                            "${index + 1}",
+                                            modifier = Modifier.width(24.dp),
+                                            fontSize = 12.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                        Box(
+                                            Modifier
+                                                .size(26.dp)
+                                                .background(tint.copy(alpha = 0.16f), RoundedCornerShape(6.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                symbol(turn),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = tint,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                label(turn),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            if (jt.isCustom) {
+                                                val parts = buildList {
+                                                    if (jt.pre >= 0) add("pre:${jt.pre}")
+                                                    if (jt.tmin >= 0) add("tmin:${jt.tmin}")
+                                                    if (jt.brk >= 0) add("brk:${jt.brk}")
+                                                    if (jt.tto >= 0) add("tto:${jt.tto}")
+                                                    if (jt.pwm >= 0) add("pwm:${jt.pwm}")
+                                                }
+                                                Text(
+                                                    parts.joinToString(" "),
+                                                    fontSize = 10.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = AMBER,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (isTurnStep) {
+                                            MiniButton(
+                                                text = if (expanded) "▴" else "▾",
+                                                tint = if (jt.isCustom || expanded) AMBER else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            ) {
+                                                expandedJunction = if (expanded) null else index
+                                            }
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        MiniButton("↑", enabled = index > 0) {
+                                            if (expandedJunction == index) expandedJunction = index - 1
+                                            vm.moveTurn(index, -1)
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        MiniButton("↓", enabled = index < state.route.lastIndex) {
+                                            if (expandedJunction == index) expandedJunction = index + 1
+                                            vm.moveTurn(index, 1)
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        MiniButton("✕", tint = RED) {
+                                            if (expandedJunction == index) expandedJunction = null
+                                            vm.removeTurn(index)
+                                        }
                                     }
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        label(turn),
-                                        modifier = Modifier.weight(1f),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    MiniButton("↑", enabled = index > 0) {
-                                        vm.moveTurn(index, -1)
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    MiniButton("↓", enabled = index < state.route.lastIndex) {
-                                        vm.moveTurn(index, 1)
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    MiniButton("✕", tint = RED) {
-                                        vm.removeTurn(index)
+
+                                    if (expanded && isTurnStep) {
+                                        var preTxt by remember(index, jt.pre) { mutableStateOf(if (jt.pre >= 0) jt.pre.toString() else "") }
+                                        var tminTxt by remember(index, jt.tmin) { mutableStateOf(if (jt.tmin >= 0) jt.tmin.toString() else "") }
+                                        var brkTxt by remember(index, jt.brk) { mutableStateOf(if (jt.brk >= 0) jt.brk.toString() else "") }
+                                        var ttoTxt by remember(index, jt.tto) { mutableStateOf(if (jt.tto >= 0) jt.tto.toString() else "") }
+                                        var pwmTxt by remember(index, jt.pwm) { mutableStateOf(if (jt.pwm >= 0) jt.pwm.toString() else "") }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Column(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                "Timing Belok J${index + 1} (kosong = ikut global)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                OutlinedTextField(
+                                                    value = preTxt,
+                                                    onValueChange = { s -> preTxt = s.filter { it.isDigit() }.take(4) },
+                                                    label = { Text("pre", fontSize = 11.sp) },
+                                                    placeholder = { Text("${state.timing.pre}", fontSize = 12.sp) },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                OutlinedTextField(
+                                                    value = tminTxt,
+                                                    onValueChange = { s -> tminTxt = s.filter { it.isDigit() }.take(4) },
+                                                    label = { Text("tmin", fontSize = 11.sp) },
+                                                    placeholder = { Text("${state.timing.tmin}", fontSize = 12.sp) },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                OutlinedTextField(
+                                                    value = brkTxt,
+                                                    onValueChange = { s -> brkTxt = s.filter { it.isDigit() }.take(3) },
+                                                    label = { Text("brk", fontSize = 11.sp) },
+                                                    placeholder = { Text("${state.timing.brk}", fontSize = 12.sp) },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                OutlinedTextField(
+                                                    value = ttoTxt,
+                                                    onValueChange = { s -> ttoTxt = s.filter { it.isDigit() }.take(4) },
+                                                    label = { Text("tto (ms)", fontSize = 11.sp) },
+                                                    placeholder = { Text("${state.timing.tto}", fontSize = 12.sp) },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                OutlinedTextField(
+                                                    value = pwmTxt,
+                                                    onValueChange = { s -> pwmTxt = s.filter { it.isDigit() }.take(3) },
+                                                    label = { Text("Turn PWM", fontSize = 11.sp) },
+                                                    placeholder = { Text("${state.timing.turnPwm}", fontSize = 12.sp) },
+                                                    singleLine = true,
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        preTxt = ""
+                                                        tminTxt = ""
+                                                        brkTxt = ""
+                                                        ttoTxt = ""
+                                                        pwmTxt = ""
+                                                        vm.updateJunctionTiming(index, Protocol.JunctionTiming())
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = MaterialTheme.shapes.small,
+                                                ) {
+                                                    Text("Reset Global", fontSize = 12.sp)
+                                                }
+                                                Button(
+                                                    onClick = {
+                                                        val updated = Protocol.JunctionTiming(
+                                                            pre = preTxt.toIntOrNull()?.coerceIn(0, 800) ?: -1,
+                                                            tmin = tminTxt.toIntOrNull()?.coerceIn(0, 1500) ?: -1,
+                                                            brk = brkTxt.toIntOrNull()?.coerceIn(0, 500) ?: -1,
+                                                            tto = ttoTxt.toIntOrNull()?.coerceIn(300, 5000) ?: -1,
+                                                            pwm = pwmTxt.toIntOrNull()?.coerceIn(120, 900) ?: -1,
+                                                        )
+                                                        vm.updateJunctionTiming(index, updated)
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = MaterialTheme.shapes.small,
+                                                ) {
+                                                    Text("Simpan J${index + 1}", fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1167,7 +1311,7 @@ private fun label(turn: Turn) = when (turn) {
 @Composable
 private fun RunTab(state: LfViewModel.UiState, vm: LfViewModel) {
     val status = state.status
-    val running = status?.state == "RUN" || status?.state == "TURN"
+    val running = status?.state == "RUN" || status?.state == "TURN" || status?.state == "UTURN"
     val btnColor by animateColorAsState(
         when {
             !state.connected -> MaterialTheme.colorScheme.surfaceVariant
@@ -1221,6 +1365,7 @@ private fun RunTab(state: LfViewModel.UiState, vm: LfViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val stateColor = when (status?.state) {
                 "RUN", "TURN" -> GREEN
+                "UTURN" -> AMBER
                 "IDLE", "READY" -> AMBER
                 "ERROR", "ERR", "FAULT" -> RED
                 else -> MaterialTheme.colorScheme.onSurface
@@ -1468,6 +1613,177 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
             "Gunakan Kirim + Simpan agar PID dan Base PWM tersimpan di NVS dan bertahan setelah robot dimatikan.",
             MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // Timing Belok & U-Turn Global
+        var gPre by remember(state.timing) { mutableStateOf(state.timing.pre.toString()) }
+        var gTmin by remember(state.timing) { mutableStateOf(state.timing.tmin.toString()) }
+        var gBrk by remember(state.timing) { mutableStateOf(state.timing.brk.toString()) }
+        var gTto by remember(state.timing) { mutableStateOf(state.timing.tto.toString()) }
+        var gLto by remember(state.timing) { mutableStateOf(state.timing.lto.toString()) }
+        var gCd by remember(state.timing) { mutableStateOf(state.timing.cd.toString()) }
+        var gBack by remember(state.timing) { mutableStateOf(state.timing.back.toString()) }
+        var gUmin by remember(state.timing) { mutableStateOf(state.timing.umin.toString()) }
+        var gPause by remember(state.timing) { mutableStateOf(state.timing.pause.toString()) }
+        var gTurnPwm by remember(state.timing) { mutableStateOf(if (state.timing.turnManual) state.timing.turnPwm.toString() else "") }
+        var gRoundTrip by remember(state.timing) { mutableStateOf(state.timing.roundTrip) }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Timing Belok & U-Turn (Global)", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = gPre,
+                        onValueChange = { s -> gPre = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("pre (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gTmin,
+                        onValueChange = { s -> gTmin = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("tmin (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gBrk,
+                        onValueChange = { s -> gBrk = s.filter { it.isDigit() }.take(3) },
+                        label = { Text("brk (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = gTto,
+                        onValueChange = { s -> gTto = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("tto (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gLto,
+                        onValueChange = { s -> gLto = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("lto (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gCd,
+                        onValueChange = { s -> gCd = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("cd (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = gBack,
+                        onValueChange = { s -> gBack = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("back (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gUmin,
+                        onValueChange = { s -> gUmin = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("umin (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gPause,
+                        onValueChange = { s -> gPause = s.filter { it.isDigit() }.take(5) },
+                        label = { Text("pause", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = gTurnPwm,
+                        onValueChange = { s -> gTurnPwm = s.filter { it.isDigit() }.take(3) },
+                        label = { Text("Turn PWM (kosong=auto)", fontSize = 11.sp) },
+                        placeholder = { Text("${state.timing.turnPwm}", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Pulang-Pergi", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SideSegment("ON", selected = gRoundTrip) { gRoundTrip = true }
+                            SideSegment("OFF", selected = !gRoundTrip) { gRoundTrip = false }
+                        }
+                    }
+                }
+                val buildCfg = {
+                    Protocol.TimingConfig(
+                        pre = (gPre.toIntOrNull() ?: state.timing.pre).coerceIn(0, 800),
+                        tmin = (gTmin.toIntOrNull() ?: state.timing.tmin).coerceIn(0, 1500),
+                        brk = (gBrk.toIntOrNull() ?: state.timing.brk).coerceIn(0, 500),
+                        tto = (gTto.toIntOrNull() ?: state.timing.tto).coerceIn(300, 5000),
+                        lto = (gLto.toIntOrNull() ?: state.timing.lto).coerceIn(200, 5000),
+                        cd = (gCd.toIntOrNull() ?: state.timing.cd).coerceIn(0, 1000),
+                        back = (gBack.toIntOrNull() ?: state.timing.back).coerceIn(0, 1000),
+                        umin = (gUmin.toIntOrNull() ?: state.timing.umin).coerceIn(0, 2000),
+                        pause = (gPause.toIntOrNull() ?: state.timing.pause).coerceIn(0, 10000),
+                        roundTrip = gRoundTrip,
+                        turnPwm = state.timing.turnPwm,
+                        turnManual = gTurnPwm.isNotBlank(),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val manualPwm = gTurnPwm.toIntOrNull()?.coerceIn(120, 900)
+                            vm.applyGlobalTiming(buildCfg(), manualPwm, save = false)
+                        },
+                        enabled = state.connected,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text("Terapkan Timing", fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = {
+                            val manualPwm = gTurnPwm.toIntOrNull()?.coerceIn(120, 900)
+                            vm.applyGlobalTiming(buildCfg(), manualPwm, save = true)
+                        },
+                        enabled = state.connected,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text("Simpan Timing", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
 
         Card(
             Modifier.fillMaxWidth(),
