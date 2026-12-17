@@ -1852,6 +1852,7 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
         var gTto by remember(state.timing) { mutableStateOf(state.timing.tto.toString()) }
         var gLto by remember(state.timing) { mutableStateOf(state.timing.lto.toString()) }
         var gCd by remember(state.timing) { mutableStateOf(state.timing.cd.toString()) }
+        var gPreBack by remember(state.timing) { mutableStateOf(state.timing.preBack.toString()) }
         var gBack by remember(state.timing) { mutableStateOf(state.timing.back.toString()) }
         var gUmin by remember(state.timing) { mutableStateOf(state.timing.umin.toString()) }
         var gPause by remember(state.timing) { mutableStateOf(state.timing.pause.toString()) }
@@ -1922,17 +1923,9 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
-                        value = gBack,
-                        onValueChange = { s -> gBack = s.filter { it.isDigit() }.take(4) },
-                        label = { Text("back (ms)", fontSize = 11.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = gUmin,
-                        onValueChange = { s -> gUmin = s.filter { it.isDigit() }.take(4) },
-                        label = { Text("umin (ms)", fontSize = 11.sp) },
+                        value = gPreBack,
+                        onValueChange = { s -> gPreBack = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("pback (ms)", fontSize = 11.sp) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -1940,7 +1933,25 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
                     OutlinedTextField(
                         value = gPause,
                         onValueChange = { s -> gPause = s.filter { it.isDigit() }.take(5) },
-                        label = { Text("pause", fontSize = 11.sp) },
+                        label = { Text("pause (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = gBack,
+                        onValueChange = { s -> gBack = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("back (ms)", fontSize = 11.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = gUmin,
+                        onValueChange = { s -> gUmin = s.filter { it.isDigit() }.take(4) },
+                        label = { Text("umin (ms)", fontSize = 11.sp) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
@@ -2020,6 +2031,7 @@ private fun TuneTab(state: LfViewModel.UiState, vm: LfViewModel) {
                         turnManual = gTurnPwm.isNotBlank(),
                         preBrake = gPreBrake,
                         preBrakeMs = (gPreBrakeMs.toIntOrNull() ?: state.timing.preBrakeMs).coerceIn(0, 500),
+                        preBack = (gPreBack.toIntOrNull() ?: state.timing.preBack).coerceIn(0, 1000),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

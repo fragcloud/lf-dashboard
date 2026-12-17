@@ -69,6 +69,7 @@ object Protocol {
         val turnManual: Boolean = false,
         val preBrake: Boolean = true,
         val preBrakeMs: Int = 60,
+        val preBack: Int = 200,
     )
 
     data class JunctionTiming(
@@ -151,6 +152,7 @@ object Protocol {
     fun setTurnTimeout(ms: Int) = "tto $ms"
     fun setLostTimeout(ms: Int) = "lto $ms"
     fun setCooldown(ms: Int) = "cd $ms"
+    fun setUturnPreBack(ms: Int) = "pback $ms"
     fun setUturnBack(ms: Int) = "back $ms"
     fun setUturnMin(ms: Int) = "umin $ms"
     fun setFinishPause(ms: Int) = "pause $ms"
@@ -354,6 +356,7 @@ object Protocol {
                 "tman" -> cfg = cfg.copy(turnManual = value == "1")
                 "pbrk" -> cfg = cfg.copy(preBrake = value == "1")
                 "pbrkms" -> cfg = cfg.copy(preBrakeMs = value.toIntOrNull() ?: cfg.preBrakeMs)
+                "pback" -> cfg = cfg.copy(preBack = value.toIntOrNull() ?: cfg.preBack)
             }
         }
         return Event.TimingEvent(cfg)

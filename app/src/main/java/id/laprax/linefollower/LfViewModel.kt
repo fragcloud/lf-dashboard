@@ -293,6 +293,7 @@ class LfViewModel(app: Application) : AndroidViewModel(app) {
         ble.send(Protocol.setTurnTimeout(cfg.tto))
         ble.send(Protocol.setLostTimeout(cfg.lto))
         ble.send(Protocol.setCooldown(cfg.cd))
+        ble.send(Protocol.setUturnPreBack(cfg.preBack))
         ble.send(Protocol.setUturnBack(cfg.back))
         ble.send(Protocol.setUturnMin(cfg.umin))
         ble.send(Protocol.setFinishPause(cfg.pause))
